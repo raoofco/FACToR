@@ -419,7 +419,9 @@ object InvoicePdfGenerator {
             HeaderStyle.MODERN -> {
                 val badgeW = contentW * 0.34f
                 val badgeH = if (isA5) 54f else 66f
-                val badgeRect = RectF(margin, cursorY, margin + badgeW, cursorY + badgeH)
+                // Invoice # & Date box strictly on the RIGHT
+                val badgeLeft = margin + contentW - badgeW
+                val badgeRect = RectF(badgeLeft, cursorY, margin + contentW, cursorY + badgeH)
                 fillPaint.color = palette.accent
                 canvas.drawRoundRect(badgeRect, 8f, 8f, fillPaint)
 
@@ -456,14 +458,15 @@ object InvoicePdfGenerator {
                     1
                 )
 
-                val infoLeft = badgeRect.right + 12f
+                // Store Name & Details strictly on the LEFT
+                val infoLeft = margin
                 val infoW = contentW - badgeW - 12f
                 var infoY = cursorY + 2f
                 if (showTitle) {
-                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, maxLines = 2) + 3f
+                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 2) + 3f
                 }
                 if (template.businessSubtitle.isNotBlank()) {
-                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, maxLines = 1) + 3f
+                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
                 }
                 infoY += drawContactRow(
                     canvas, template, useFa, infoLeft, infoY, infoW, contactPaint, fillPaint, strokePaint, centered = false
@@ -476,68 +479,100 @@ object InvoicePdfGenerator {
                     }
                 }
                 if (extraLine.isNotBlank()) {
-                    infoY += drawRtlText(canvas, extraLine, infoLeft, infoY, infoW, metaLabelPaint, maxLines = 1) + 2f
+                    infoY += drawRtlText(canvas, extraLine, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
                 }
                 cursorY = max(badgeRect.bottom, infoY) + (if (isA5) 10f else 14f)
             }
 
             HeaderStyle.CLASSIC -> {
                 val boxStart = cursorY
-                var y = cursorY + 10f
+                val innerPad = 10f
+                val innerW = contentW - innerPad * 2f
+                val badgeW = innerW * 0.34f
+                val badgeLeft = margin + contentW - innerPad - badgeW
+                val badgeH = if (isA5) 48f else 56f
+                val topY = cursorY + 10f
+
+                // Right-side framed box for Invoice # & Date
+                val docRect = RectF(badgeLeft, topY, margin + contentW - innerPad, topY + badgeH)
+                strokePaint.color = palette.accent
+                strokePaint.strokeWidth = 1.2f
+                canvas.drawRoundRect(docRect, 5f, 5f, strokePaint)
+
+                drawRtlText(canvas, "فاکتور فروش", docRect.left + 6f, docRect.top + 5f, docRect.width() - 12f, metaValuePaint, Layout.Alignment.ALIGN_CENTER, 1)
+                drawRtlText(canvas, "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 20f else 23f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
+                drawRtlText(canvas, "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 33f else 38f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
+
+                // Left-side Store info
+                val infoLeft = margin + innerPad
+                val infoW = innerW - badgeW - 12f
+                var infoY = topY
                 if (showTitle) {
-                    y += drawRtlText(canvas, template.businessName, margin + 12f, y, contentW - 24f, titlePaint, Layout.Alignment.ALIGN_CENTER, 2) + 3f
+                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 3f
                 }
                 if (template.businessSubtitle.isNotBlank()) {
-                    y += drawRtlText(canvas, template.businessSubtitle, margin + 12f, y, contentW - 24f, subPaint, Layout.Alignment.ALIGN_CENTER, 1) + 4f
+                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, 1) + 3f
                 }
-                y += drawContactRow(
-                    canvas, template, useFa, margin + 12f, y, contentW - 24f, contactPaint, fillPaint, strokePaint, centered = true
+                infoY += drawContactRow(
+                    canvas, template, useFa, infoLeft, infoY, infoW, contactPaint, fillPaint, strokePaint, centered = false
                 )
                 val meta = listOfNotNull(
                     template.businessAddress.takeIf { it.isNotBlank() },
                     template.economicCode.takeIf { it.isNotBlank() }?.let { "شناسه: ${Formatters.formatDigits(it, useFa)}" }
                 ).joinToString("  •  ")
                 if (meta.isNotBlank()) {
-                    y += drawRtlText(canvas, meta, margin + 12f, y, contentW - 24f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 2) + 6f
+                    infoY += drawRtlText(canvas, meta, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 2f
                 }
-                strokePaint.color = palette.accent
-                strokePaint.strokeWidth = 1.5f
-                canvas.drawLine(margin + 12f, y, margin + contentW - 12f, y, strokePaint)
-                y += 6f
-                val docLine = "فاکتور فروش   |   شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}   |   تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}"
-                y += drawRtlText(canvas, docLine, margin + 12f, y, contentW - 24f, metaValuePaint, Layout.Alignment.ALIGN_CENTER, 1) + 10f
-
+                val boxBottom = max(docRect.bottom, infoY) + 10f
                 strokePaint.color = palette.border
                 strokePaint.strokeWidth = 1f
-                canvas.drawRoundRect(RectF(margin, boxStart, margin + contentW, y), 6f, 6f, strokePaint)
-                cursorY = y + (if (isA5) 10f else 14f)
+                canvas.drawRoundRect(RectF(margin, boxStart, margin + contentW, boxBottom), 6f, 6f, strokePaint)
+                cursorY = boxBottom + (if (isA5) 10f else 14f)
             }
 
             HeaderStyle.MINIMAL -> {
-                var y = cursorY
+                var leftY = cursorY
+                val infoW = contentW * 0.60f
+                val badgeW = contentW * 0.36f
+                val badgeLeft = margin + contentW - badgeW
+
+                // Store name & details strictly on LEFT
                 if (showTitle) {
-                    y += drawRtlText(canvas, template.businessName, margin + contentW * 0.35f, y, contentW * 0.65f, titlePaint, maxLines = 1)
+                    leftY += drawRtlText(canvas, template.businessName, margin, leftY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
                 }
+                if (template.businessSubtitle.isNotBlank()) {
+                    leftY += drawRtlText(canvas, template.businessSubtitle, margin, leftY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
+                }
+                leftY += drawContactRow(
+                    canvas, template, useFa, margin, leftY, infoW, contactPaint, fillPaint, strokePaint, centered = false
+                )
+
+                // Invoice # & Date box strictly on RIGHT
+                val rightBottom = cursorY + 32f
                 drawRtlText(
                     canvas,
-                    "شماره ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}  •  ${Formatters.formatDigits(invoice.jalaliDate, useFa)}",
-                    margin,
-                    cursorY + 5f,
-                    contentW * 0.42f,
-                    metaLabelPaint,
-                    Layout.Alignment.ALIGN_OPPOSITE,
+                    "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}",
+                    badgeLeft,
+                    cursorY + 3f,
+                    badgeW,
+                    metaValuePaint,
+                    Layout.Alignment.ALIGN_NORMAL,
                     1
                 )
-                y += 4f
-                if (template.businessSubtitle.isNotBlank()) {
-                    y += drawRtlText(canvas, template.businessSubtitle, margin, y, contentW, subPaint, maxLines = 1) + 3f
-                }
-                y += drawContactRow(
-                    canvas, template, useFa, margin, y, contentW, contactPaint, fillPaint, strokePaint, centered = false
-                ) + 4f
+                drawRtlText(
+                    canvas,
+                    "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}",
+                    badgeLeft,
+                    cursorY + 17f,
+                    badgeW,
+                    metaLabelPaint,
+                    Layout.Alignment.ALIGN_NORMAL,
+                    1
+                )
+                val lineY = max(leftY, rightBottom) + 4f
                 fillPaint.color = palette.accent
-                canvas.drawRect(margin, y, margin + contentW, y + 2f, fillPaint)
-                cursorY = y + (if (isA5) 10f else 14f)
+                canvas.drawRect(margin, lineY, margin + contentW, lineY + 2f, fillPaint)
+                cursorY = lineY + (if (isA5) 10f else 14f)
             }
         }
 

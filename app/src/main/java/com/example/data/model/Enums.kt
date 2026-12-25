@@ -59,11 +59,17 @@ enum class PdfTheme(val label: String) {
 
 enum class AppThemeMode(val label: String, val subtitle: String) {
     BINANCE("Binance", "پالت دقیق اندروید بایننس"),
-    IPHONE_GLASS("Glass آیفون", "شیشه‌ای شفاف و شناور"),
-    FLCLASH("FlClash 0.9.7", "متریال ۳ تمیز و مدرن");
+    SOFT_GLASS("SoftGlass", "شیشه‌ای نرم، مات و لایه‌لایه"),
+    FLUTTER("Flutter", "مدرن آبی آسمانی فلاتر / M3"),
+    RUST("Rust", "صنعتی زغالی و نارنجی مسی"),
+    REACT("React", "تیره و فیروزه‌ای React");
 
     companion object {
-        fun fromName(name: String): AppThemeMode = entries.firstOrNull { it.name == name } ?: BINANCE
+        fun fromName(name: String): AppThemeMode = when (name) {
+            "IPHONE_GLASS" -> SOFT_GLASS
+            "FLCLASH" -> FLUTTER
+            else -> entries.firstOrNull { it.name == name } ?: BINANCE
+        }
     }
 }
 

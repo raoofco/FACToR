@@ -108,21 +108,90 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun appThemes_defineThreeDistinctPalettesWithExactBinancePrimary() {
+    fun appThemes_defineFiveDistinctPalettesAndMigrateLegacyNames() {
         val binance = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.BINANCE)
-        val glass = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.IPHONE_GLASS)
-        val flclash = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.FLCLASH)
+        val softGlass = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.SOFT_GLASS)
+        val flutter = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.FLUTTER)
+        val rust = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.RUST)
+        val react = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.REACT)
 
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFCD535), binance.primary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF181A20), binance.background)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF1E2329), binance.surface)
-        org.junit.Assert.assertTrue(glass.isGlass && glass.showAmbientOrbs)
+        org.junit.Assert.assertTrue(softGlass.isGlass && softGlass.showAmbientOrbs)
         org.junit.Assert.assertFalse(binance.showAmbientOrbs)
-        org.junit.Assert.assertFalse(flclash.showAmbientOrbs)
-        org.junit.Assert.assertEquals(
-            3,
-            setOf(binance.primary, glass.primary, flclash.primary).size
+        org.junit.Assert.assertFalse(flutter.showAmbientOrbs)
+        org.junit.Assert.assertFalse(rust.showAmbientOrbs)
+        org.junit.Assert.assertFalse(react.showAmbientOrbs)
+        assertEquals(com.example.data.model.AppThemeMode.SOFT_GLASS, com.example.data.model.AppThemeMode.fromName("IPHONE_GLASS"))
+        assertEquals(com.example.data.model.AppThemeMode.FLUTTER, com.example.data.model.AppThemeMode.fromName("FLCLASH"))
+        assertEquals(
+            5,
+            setOf(binance.primary, softGlass.primary, flutter.primary, rust.primary, react.primary).size
         )
     }
+
+    @Test
+    fun smartServiceEstimator_predictsCategoriesAndExtractsTomanPrices() {
+        val estimator = com.example.data.network.SmartServiceEstimator()
+        assertEquals("کامپیوتر و نرم‌افزار", estimator.predictCategory("نصب ویندوز ۱۱ و درایور"))
+        assertEquals("برقکاری ساختمان", estimator.predictCategory("نصب لوستر و کلید هوشمند"))
+        assertEquals("طراحی و نصب نئون", estimator.predictCategory("ساخت تابلو نئون فلکسی پلکسی"))
+        assertEquals("خدمات استودیویی", estimator.predictCategory("ضبط وکال و میکس مستر"))
+
+        val sampleHtml = """
+            <div>اجرت نصب ویندوز بین 600,000 تومان تا 1,100,000 تومان است</div>
+            <p>همچنین برخی مراکز حدود 900 هزار تومان و پکیج کامل 1.5 میلیون تومان می‌گیرند</p>
+        """.trimIndent()
+        val prices = estimator.extractTomanPrices(sampleHtml)
+        org.junit.Assert.assertTrue(prices.contains(600_000L))
+        org.junit.Assert.assertTrue(prices.contains(1_100_000L))
+        org.junit.Assert.assertTrue(prices.contains(900_000L))
+        org.junit.Assert.assertTrue(prices.contains(1_500_000L))
+    }
+
+    @Test
+    fun appBackupManager_roundTripsServicesAndSettings() {
+        val services = com.example.data.local.AppDatabase.starterServices().take(3)
+        val tpl = com.example.data.model.InvoiceTemplate(
+            businessName = "استودیو تست",
+            showUsdRate = true,
+            defaultPaperSize = com.example.data.model.PaperSize.A5
+        )
+        val rate = com.example.data.model.RateState(
+            activeRateToman = 85_000L,
+            source = com.example.data.model.RateSource.MANUAL,
+            autoFetchOnStart = false
+        )
+        val json = com.example.data.backup.AppBackupManager.exportJson(
+            services = services,
+            template = tpl,
+            themeMode = com.example.data.model.AppThemeMode.REACT,
+            rateState = rate,
+            githubRepoUrl = "https://github.com/raoofco/FACToR"
+        )
+        val parsed = com.example.data.backup.AppBackupManager.importJson(json)
+        assertNotNull(parsed)
+        assertEquals(com.example.data.model.AppThemeMode.REACT, parsed?.themeMode)
+        assertEquals("استودیو تست", parsed?.template?.businessName)
+        assertEquals(true, parsed?.template?.showUsdRate)
+        assertEquals(com.example.data.model.PaperSize.A5, parsed?.template?.defaultPaperSize)
+        assertEquals(85_000L, parsed?.activeRateToman)
+        assertEquals(false, parsed?.autoFetchOnStart)
+        assertEquals(3, parsed?.services?.size)
+        assertEquals("https://github.com/raoofco/FACToR", parsed?.githubRepoUrl)
+    }
+
+    @Test
+    fun githubUpdateChecker_parsesSlugAndComparesSemver() {
+        val checker = com.example.data.network.GithubUpdateChecker()
+        assertEquals("raoofco" to "FACToR", checker.extractOwnerRepo("https://github.com/raoofco/FACToR"))
+        assertEquals("raoofco" to "FACToR", checker.extractOwnerRepo("raoofco/FACToR.git"))
+        org.junit.Assert.assertTrue(checker.isNewerVersion("v1.2.0", "1.0"))
+        org.junit.Assert.assertTrue(checker.isNewerVersion("1.0.1", "1.0"))
+        org.junit.Assert.assertFalse(checker.isNewerVersion("v1.0.0", "1.0"))
+        org.junit.Assert.assertFalse(checker.isNewerVersion("0.9.9", "1.0"))
+    }
 }
+
 

@@ -23,6 +23,16 @@ object Formatters {
         }
     }
 
+    fun toLatinDigits(input: String): String = buildString(input.length) {
+        for (ch in input) {
+            when (ch) {
+                in '۰'..'۹' -> append('0' + (ch - '۰'))
+                in '٠'..'٩' -> append('0' + (ch - '٠'))
+                else -> append(ch)
+            }
+        }
+    }
+
     fun formatDigits(input: String, usePersian: Boolean): String =
         if (usePersian) toPersianDigits(input) else input
 

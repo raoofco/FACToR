@@ -15,8 +15,12 @@ import com.example.data.model.PaperSize
 import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
+import com.example.data.backup.AppBackupManager
+import com.example.data.network.GithubUpdateChecker
+import com.example.data.network.SmartServiceEstimator
 import com.example.data.network.TgjuRateFetcher
 import com.example.data.network.TgjuResult
+import com.example.data.network.UpdateCheckResult
 import com.example.data.repository.AppRepository
 import com.example.util.Formatters
 import com.example.util.PersianDateUtils
@@ -43,9 +47,18 @@ enum class AppTab(val label: String) {
     TEMPLATE("قالب")
 }
 
+data class SnackbarEvent(
+    val message: String,
+    val actionLabel: String? = null,
+    val isUndo: Boolean = false,
+    val onAction: (() -> Unit)? = null
+)
+
 data class InvoiceDraftState(
     val editingInvoiceId: Long? = null,
     val invoiceNumberOverride: String? = null,
+    val useCustomDate: Boolean = false,
+    val customJalaliDate: String = PersianDateUtils.todayJalali(usePersianDigits = false),
     val customerName: String = "",
     val customerPhone: String = "",
     val customerAddress: String = "",
@@ -112,8 +125,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
+    private val updateChecker = GithubUpdateChecker()
+    val serviceEstimator = SmartServiceEstimator()
+
     private val _appThemeMode = MutableStateFlow(AppThemeMode.BINANCE)
     val appThemeMode: StateFlow<AppThemeMode> = _appThemeMode.asStateFlow()
+
+    private val _githubRepoUrl = MutableStateFlow(AppBackupManager.DEFAULT_GITHUB_REPO)
+    val githubRepoUrl: StateFlow<String> = _githubRepoUrl.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
 
     private val _template = MutableStateFlow(InvoiceTemplate())
     val template: StateFlow<InvoiceTemplate> = _template.asStateFlow()
@@ -138,21 +160,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _previewTarget = MutableStateFlow<PreviewTarget?>(null)
     val previewTarget: StateFlow<PreviewTarget?> = _previewTarget.asStateFlow()
 
-    private val _snackbar = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val snackbar: SharedFlow<String> = _snackbar.asSharedFlow()
+    private val _snackbar = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 4)
+    val snackbar: SharedFlow<SnackbarEvent> = _snackbar.asSharedFlow()
 
     private var nextDraftLocalId = 1L
+
+    private fun emitMessage(message: String) {
+        _snackbar.tryEmit(SnackbarEvent(message = message))
+    }
 
     init {
         viewModelScope.launch {
             _appThemeMode.value = repository.appThemeMode.first()
-            repository.upgradeDefaultServicesIfNeeded()
+            _githubRepoUrl.value = repository.githubRepoUrl.first()
+            val initialRate = repository.rateState.first()
+            repository.upgradeDefaultServicesIfNeeded(initialRate.activeRateToman)
             val tpl = repository.template.first()
             _template.value = tpl
             _templateResetVersion.update { it + 1 }
             _draft.update { it.copy(paperSize = tpl.defaultPaperSize, taxPercent = tpl.defaultTaxPercent) }
 
-            val initialRate = repository.rateState.first()
             if (initialRate.autoFetchOnStart) {
                 refreshRateFromTgju(silentOnError = true)
             }
@@ -190,7 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is TgjuResult.Success -> {
                     if (!silentOnError) {
                         val useFa = template.value.usePersianDigits
-                        _snackbar.emit(
+                        emitMessage(
                             "نرخ دلار از tgju بروزرسانی شد: ${Formatters.formatToman(res.quote.rateToman, useFa, withUnit = true)}"
                         )
                     }
@@ -198,7 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is TgjuResult.Error -> {
                     _lastError.value = res.message
                     if (!silentOnError) {
-                        _snackbar.emit(res.message)
+                        emitMessage(res.message)
                     }
                 }
             }
@@ -212,7 +239,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.setManualRate(rateToman)
             _lastError.value = null
             val useFa = template.value.usePersianDigits
-            _snackbar.emit("نرخ دستی ثبت شد: ${Formatters.formatToman(rateToman, useFa, withUnit = true)}")
+            emitMessage("نرخ دستی ثبت شد: ${Formatters.formatToman(rateToman, useFa, withUnit = true)}")
         }
     }
 
@@ -241,14 +268,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveService(service: ServiceEntity) {
         viewModelScope.launch {
             repository.saveService(service)
-            _snackbar.emit(if (service.id == 0L) "خدمت جدید اضافه شد" else "خدمت ویرایش شد")
+            emitMessage(if (service.id == 0L) "خدمت جدید اضافه شد" else "خدمت ویرایش شد")
         }
     }
 
     fun deleteService(service: ServiceEntity) {
         viewModelScope.launch {
             repository.deleteService(service)
-            _snackbar.emit("«${service.name}» حذف شد")
+            emitMessage("«${service.name}» حذف شد")
+        }
+    }
+
+    fun renameCategory(oldName: String, newName: String) {
+        val cleanOld = oldName.trim()
+        val cleanNew = newName.trim()
+        if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
+        viewModelScope.launch {
+            repository.renameCategory(cleanOld, cleanNew)
+            emitMessage("دسته‌بندی «$cleanOld» به «$cleanNew» تغییر کرد")
         }
     }
 
@@ -267,24 +304,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveTemplateJob?.cancel()
         val defaults = InvoiceTemplate()
         _template.value = defaults
+        _appThemeMode.value = AppThemeMode.BINANCE
+        _githubRepoUrl.value = AppBackupManager.DEFAULT_GITHUB_REPO
         _templateResetVersion.update { it + 1 }
         viewModelScope.launch {
-            repository.saveTemplate(defaults)
-            _snackbar.emit("قالب فاکتور به حالت پیش‌فرض بازنشانی شد")
+            repository.resetAllDefaultsToInitialState()
+            emitMessage("حواست باشه من خطری ام")
+        }
+    }
+
+    // ===== GitHub Repo & Update Check =====
+    fun saveGithubRepoUrl(url: String) {
+        val clean = url.trim().ifBlank { AppBackupManager.DEFAULT_GITHUB_REPO }
+        _githubRepoUrl.value = clean
+        viewModelScope.launch {
+            repository.saveGithubRepoUrl(clean)
+        }
+    }
+
+    fun checkForGithubUpdate(currentVersionName: String) {
+        if (_updateState.value is UpdateCheckResult.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateCheckResult.Checking
+            _updateState.value = updateChecker.checkLatestRelease(
+                repoUrlOrSlug = _githubRepoUrl.value,
+                currentVersionName = currentVersionName
+            )
+        }
+    }
+
+    // ===== Backup Export / Import =====
+    fun buildBackupJson(): String {
+        return AppBackupManager.exportJson(
+            services = services.value,
+            template = _template.value,
+            themeMode = _appThemeMode.value,
+            rateState = rateState.value,
+            githubRepoUrl = _githubRepoUrl.value
+        )
+    }
+
+    fun importBackupJson(rawJson: String) {
+        val parsed = AppBackupManager.importJson(rawJson)
+        if (parsed == null) {
+            emitMessage("فایل پشتیبان معتبر نیست")
+            return
+        }
+        saveTemplateJob?.cancel()
+        _appThemeMode.value = parsed.themeMode
+        _githubRepoUrl.value = parsed.githubRepoUrl
+        _template.value = parsed.template
+        _templateResetVersion.update { it + 1 }
+        viewModelScope.launch {
+            repository.applyImportedBackup(parsed)
+            emitMessage(
+                "پشتیبان بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} خدمت و تمام تنظیمات)"
+            )
         }
     }
 
     // ===== Draft Invoice Builder =====
     fun addServiceToDraft(service: ServiceEntity, navigateToast: Boolean = true) {
+        var addedLocalId = -1L
+        var prevQty = 0
         _draft.update { d ->
             val existing = d.items.firstOrNull { it.serviceId == service.id }
             val updatedItems = if (existing != null) {
+                addedLocalId = existing.localId
+                prevQty = existing.quantity
                 d.items.map {
                     if (it.localId == existing.localId) it.copy(quantity = it.quantity + 1) else it
                 }
             } else {
+                val newId = nextDraftLocalId++
+                addedLocalId = newId
+                prevQty = 0
                 d.items + DraftInvoiceItem(
-                    localId = nextDraftLocalId++,
+                    localId = newId,
                     serviceId = service.id,
                     title = service.name,
                     description = service.description,
@@ -295,8 +391,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             d.copy(items = updatedItems)
         }
-        if (navigateToast) {
-            _snackbar.tryEmit("«${service.name}» به فاکتور اضافه شد")
+        if (navigateToast && addedLocalId != -1L) {
+            val capturedLocalId = addedLocalId
+            val capturedPrevQty = prevQty
+            _snackbar.tryEmit(
+                SnackbarEvent(
+                    message = "«${service.name}» به فاکتور اضافه شد",
+                    actionLabel = "برگردون",
+                    isUndo = true,
+                    onAction = {
+                        undoAddService(capturedLocalId, capturedPrevQty)
+                    }
+                )
+            )
+        }
+    }
+
+    private fun undoAddService(localId: Long, previousQuantity: Int) {
+        _draft.update { d ->
+            if (previousQuantity <= 0) {
+                d.copy(items = d.items.filterNot { it.localId == localId })
+            } else {
+                d.copy(items = d.items.map {
+                    if (it.localId == localId) it.copy(quantity = previousQuantity) else it
+                })
+            }
         }
     }
 
@@ -429,20 +548,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openDraftPreview() {
         val d = _draft.value
         if (d.items.isEmpty()) {
-            _snackbar.tryEmit("ابتدا حداقل یک خدمت یا آیتم به فاکتور اضافه کنید")
+            emitMessage("ابتدا حداقل یک خدمت یا آیتم به فاکتور اضافه کنید")
             return
         }
         val tpl = template.value
         val rate = rateState.value
         val computed = computeDraftTotals(d, rate.activeRateToman, tpl)
         val invNum = d.invoiceNumberOverride ?: "${tpl.invoicePrefix}${tpl.nextInvoiceNumber}"
+        val chosenDate = if (d.useCustomDate && d.customJalaliDate.isNotBlank()) {
+            Formatters.toLatinDigits(d.customJalaliDate.trim())
+        } else {
+            PersianDateUtils.todayJalali(usePersianDigits = false)
+        }
         val entity = InvoiceEntity(
             id = d.editingInvoiceId ?: 0L,
             invoiceNumber = invNum,
             customerName = d.customerName.trim(),
             customerPhone = d.customerPhone.trim(),
             customerAddress = d.customerAddress.trim(),
-            jalaliDate = PersianDateUtils.todayJalali(usePersianDigits = false),
+            jalaliDate = chosenDate,
             usdRateToman = rate.activeRateToman,
             rateSource = if (rate.source == RateSource.TGJU) "TGJU" else "دستی",
             paperSize = d.paperSize.name,
@@ -484,7 +608,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isDraft = false
             )
             clearDraft()
-            _snackbar.emit("فاکتور با موفقیت در تاریخچه ذخیره شد")
+            emitMessage("فاکتور با موفقیت در تاریخچه ذخیره شد")
         }
     }
 
@@ -592,13 +716,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             items = draftItems
         )
         _activeTab.value = AppTab.INVOICES
-        _snackbar.tryEmit("فاکتور در پیش‌نویس جدید کپی شد")
+        emitMessage("فاکتور در پیش‌نویس جدید کپی شد")
     }
 
     fun deleteInvoice(id: Long) {
         viewModelScope.launch {
             repository.deleteInvoice(id)
-            _snackbar.emit("فاکتور از تاریخچه حذف شد")
+            emitMessage("فاکتور از تاریخچه حذف شد")
         }
     }
 }

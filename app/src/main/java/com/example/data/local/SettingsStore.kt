@@ -29,6 +29,9 @@ class SettingsStore(private val context: Context) {
     private object Keys {
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val SERVICES_CATALOG_V2_SEEDED = booleanPreferencesKey("services_catalog_v2_seeded")
+        val SERVICES_CATALOG_V3_SEEDED = booleanPreferencesKey("services_catalog_v3_seeded")
+        val SERVICES_CATALOG_V4_SYNCED = booleanPreferencesKey("services_catalog_v4_synced")
+        val GITHUB_REPO_URL = stringPreferencesKey("github_repo_url")
 
         val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
         val RATE_SOURCE = stringPreferencesKey("rate_source")
@@ -81,6 +84,15 @@ class SettingsStore(private val context: Context) {
         p[Keys.SERVICES_CATALOG_V2_SEEDED] ?: false
     }
 
+    val catalogV3SeededFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.SERVICES_CATALOG_V3_SEEDED] ?: false
+    }
+
+    val githubRepoUrlFlow: Flow<String> = context.dataStore.data.map { p ->
+        p[Keys.GITHUB_REPO_URL]?.takeIf { it.isNotBlank() }
+            ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO
+    }
+
     suspend fun saveAppThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { p ->
             p[Keys.APP_THEME_MODE] = mode.name
@@ -90,6 +102,30 @@ class SettingsStore(private val context: Context) {
     suspend fun markCatalogV2Seeded() {
         context.dataStore.edit { p ->
             p[Keys.SERVICES_CATALOG_V2_SEEDED] = true
+        }
+    }
+
+    val catalogV4SyncedFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.SERVICES_CATALOG_V4_SYNCED] ?: false
+    }
+
+    suspend fun markCatalogV3Seeded() {
+        context.dataStore.edit { p ->
+            p[Keys.SERVICES_CATALOG_V3_SEEDED] = true
+        }
+    }
+
+    suspend fun markCatalogV4Synced() {
+        context.dataStore.edit { p ->
+            p[Keys.SERVICES_CATALOG_V4_SYNCED] = true
+        }
+    }
+
+    suspend fun saveGithubRepoUrl(url: String) {
+        context.dataStore.edit { p ->
+            p[Keys.GITHUB_REPO_URL] = url.trim().ifBlank {
+                com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO
+            }
         }
     }
 

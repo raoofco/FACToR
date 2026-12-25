@@ -1,7 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,15 +28,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,16 +81,21 @@ import com.example.ui.components.OledCard
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
+import com.example.data.network.PriceSuggestion
+import com.example.data.network.SmartServiceEstimator
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import kotlinx.coroutines.launch
 
 @Composable
 fun ServicesScreen(
     services: List<ServiceEntity>,
     rateState: RateState,
     template: InvoiceTemplate,
+    serviceEstimator: SmartServiceEstimator,
     onSaveService: (ServiceEntity) -> Unit,
     onDeleteService: (ServiceEntity) -> Unit,
+    onRenameCategory: (String, String) -> Unit,
     onAddServiceToCart: (ServiceEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -404,10 +423,21 @@ fun ServicesScreen(
     }
 
     if (showEditor) {
+        val allCategories = remember(services) {
+            (listOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی") +
+                services.map { it.category }.filter { it.isNotBlank() } +
+                listOf("عمومی")).distinct()
+        }
         ServiceEditorBottomSheet(
             initial = editingService,
             activeRateToman = rateState.activeRateToman,
             template = template,
+            existingCategories = allCategories,
+            serviceEstimator = serviceEstimator,
+            onRenameCategory = { oldName, newName ->
+                onRenameCategory(oldName, newName)
+                if (selectedCategory == oldName) selectedCategory = newName
+            },
             onDismiss = { showEditor = false },
             onSave = { saved ->
                 onSaveService(saved)
@@ -451,12 +481,18 @@ private fun ServiceEditorBottomSheet(
     initial: ServiceEntity?,
     activeRateToman: Long,
     template: InvoiceTemplate,
+    existingCategories: List<String>,
+    serviceEstimator: SmartServiceEstimator,
+    onRenameCategory: (String, String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (ServiceEntity) -> Unit
 ) {
     val p = AppTheme.palette
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val useFa = template.usePersianDigits
+
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var usdText by remember {
         mutableStateOf(
@@ -467,12 +503,82 @@ private fun ServiceEditorBottomSheet(
     }
     var unit by remember { mutableStateOf(initial?.unit ?: "پروژه") }
     var category by remember { mutableStateOf(initial?.category ?: "کامپیوتر و نرم‌افزار") }
+    var localCustomCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
+
+    var categoryManuallyEdited by remember { mutableStateOf(initial != null) }
+    var unitManuallyEdited by remember { mutableStateOf(initial != null) }
+    var isSearchingPrice by remember { mutableStateOf(false) }
+    var priceSuggestion by remember { mutableStateOf<PriceSuggestion?>(null) }
+    var searchHintError by remember { mutableStateOf<String?>(null) }
+    var autoPredictedCategory by remember { mutableStateOf(false) }
+
+    var showNewCategoryInput by remember { mutableStateOf(false) }
+    var newCategoryDraft by remember { mutableStateOf("") }
+    var renameTargetCategory by remember { mutableStateOf<String?>(null) }
+    var renameDraftText by remember { mutableStateOf("") }
 
     val usdVal = Formatters.parseDouble(usdText) ?: 0.0
     val previewToman = Formatters.convertUsdToToman(usdVal, activeRateToman, template.roundingMode)
     val unitPresets = listOf("پروژه", "ساعت", "دستگاه", "عدد", "متر", "ترک", "تابلو", "مورد")
-    val categoryPresets = listOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی", "عمومی")
+    val categoryPresets = remember(existingCategories, localCustomCategories, category) {
+        (existingCategories + localCustomCategories + listOfNotNull(category.takeIf { it.isNotBlank() })).distinct()
+    }
+
+    val dollarLitUp = name.trim().length >= 2
+    val dollarBgColor by animateColorAsState(
+        targetValue = if (dollarLitUp) p.primary else p.well,
+        animationSpec = tween(220),
+        label = "dollar_btn_bg"
+    )
+    val dollarTintColor by animateColorAsState(
+        targetValue = if (dollarLitUp) p.onPrimary else p.textTertiary,
+        animationSpec = tween(220),
+        label = "dollar_btn_tint"
+    )
+    val pulseTransition = rememberInfiniteTransition(label = "dollar_glow")
+    val glowScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (dollarLitUp && !isSearchingPrice) 1.09f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dollar_glow_scale"
+    )
+
+    fun formatUsdInput(v: Double): String {
+        return if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+    }
+
+    fun triggerSmartDollarLookup() {
+        if (!dollarLitUp || isSearchingPrice) return
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        isSearchingPrice = true
+        searchHintError = null
+        val predictedCat = serviceEstimator.predictCategory(name)
+        if (predictedCat != "عمومی") {
+            category = predictedCat
+            autoPredictedCategory = true
+        }
+        if (!unitManuallyEdited) {
+            unit = serviceEstimator.predictUnit(name)
+        }
+        scope.launch {
+            val result = serviceEstimator.searchIranianWebAveragePrice(
+                serviceName = name,
+                activeRateToman = activeRateToman
+            )
+            isSearchingPrice = false
+            if (result != null) {
+                priceSuggestion = result
+                usdText = formatUsdInput(result.usdPrice)
+            } else {
+                priceSuggestion = null
+                searchHintError = "قیمتی در نتایج وب برای این عنوان یافت نشد؛ می‌توانید دستی وارد کنید."
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -483,20 +589,97 @@ private fun ServiceEditorBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = if (initial == null) "افزودن خدمت جدید" else "ویرایش خدمت",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            // Header row + glowing '$' smart price/category trigger directly above the service name field
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial == null) "افزودن خدمت جدید" else "ویرایش خدمت",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                // Lit-up Dollar ($) badge button that fills today's market price & predicts category
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .graphicsLayer {
+                            scaleX = glowScale
+                            scaleY = glowScale
+                        }
+                        .clip(CircleShape)
+                        .background(dollarBgColor)
+                        .border(
+                            width = if (dollarLitUp) 1.5.dp else 1.dp,
+                            color = if (dollarLitUp) Color.White.copy(alpha = 0.55f) else p.border,
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = dollarLitUp && !isSearchingPrice) {
+                            triggerSmartDollarLookup()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("estimate_web_price_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isSearchingPrice) {
+                        CircularProgressIndicator(
+                            color = p.onPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachMoney,
+                            contentDescription = "پر کردن اجرت به نرخ روز و تشخیص دسته",
+                            tint = dollarTintColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = when {
+                            isSearchingPrice -> "در حال یافتن..."
+                            dollarLitUp -> "نرخ روز"
+                            else -> "نرخ"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = dollarTintColor,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            if (dollarLitUp && priceSuggestion == null && !isSearchingPrice) {
+                Text(
+                    text = "علامت $ روشن شد — لمس کنید تا اجرت نرخ روز و دسته‌بندی خودکار پر شوند.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.primary
+                )
+            }
 
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
-                label = { Text("نام خدمت") },
+                onValueChange = { next ->
+                    name = next
+                    if (next.trim().length >= 3) {
+                        val predictedCat = serviceEstimator.predictCategory(next)
+                        if (!categoryManuallyEdited && predictedCat != "عمومی") {
+                            category = predictedCat
+                            autoPredictedCategory = true
+                        }
+                        if (!unitManuallyEdited) {
+                            unit = serviceEstimator.predictUnit(next)
+                        }
+                    }
+                },
+                label = { Text("نام خدمت (مثلاً نصب ویندوز یا نصب لوستر)") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
@@ -504,6 +687,38 @@ private fun ServiceEditorBottomSheet(
                     .fillMaxWidth()
                     .testTag("service_name_input")
             )
+
+            priceSuggestion?.let { s ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(p.well)
+                        .border(1.dp, p.positive.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "${if (s.fromWeb) "🌐" else "📊"} ${s.sourceLabel} (قابل ویرایش دستی)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.positive,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "میانگین: ${Formatters.formatToman(s.avgToman, useFa, true)} (بازه ${Formatters.formatToman(s.minToman, useFa)} تا ${Formatters.formatToman(s.maxToman, useFa)})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textSecondary
+                    )
+                }
+            }
+
+            searchHintError?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.gold
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -513,24 +728,27 @@ private fun ServiceEditorBottomSheet(
                 OutlinedTextField(
                     value = usdText,
                     onValueChange = { usdText = Formatters.sanitizeNumberInput(it, allowDecimal = true) },
-                    label = { Text("قیمت دلاری") },
+                    label = { Text("قیمت دلاری (قابل ویرایش)") },
                     prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier
-                        .weight(0.55f)
+                        .weight(0.58f)
                         .testTag("service_usd_input")
                 )
                 OutlinedTextField(
                     value = unit,
-                    onValueChange = { unit = it },
+                    onValueChange = {
+                        unit = it
+                        unitManuallyEdited = true
+                    },
                     label = { Text("واحد") },
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
-                    modifier = Modifier.weight(0.45f)
+                    modifier = Modifier.weight(0.42f)
                 )
             }
 
@@ -554,7 +772,7 @@ private fun ServiceEditorBottomSheet(
                         color = p.textSecondary
                     )
                     Text(
-                        text = Formatters.formatToman(previewToman, template.usePersianDigits, withUnit = true),
+                        text = Formatters.formatToman(previewToman, useFa, withUnit = true),
                         style = MaterialTheme.typography.titleMedium,
                         color = p.primary,
                         fontWeight = FontWeight.ExtraBold
@@ -576,6 +794,7 @@ private fun ServiceEditorBottomSheet(
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 unit = preset
+                                unitManuallyEdited = true
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
@@ -589,17 +808,97 @@ private fun ServiceEditorBottomSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("دسته‌بندی") },
-                singleLine = true,
-                shape = RoundedCornerShape(p.wellRadius),
-                colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Category field + Rename existing category button + Inline Create new category
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = {
+                        category = it
+                        categoryManuallyEdited = true
+                        autoPredictedCategory = false
+                    },
+                    label = {
+                        Text(if (autoPredictedCategory) "دسته‌بندی (تشخیص هوشمند ✨)" else "دسته‌بندی")
+                    },
+                    trailingIcon = if (autoPredictedCategory) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "تشخیص هوشمند دسته‌بندی",
+                                tint = p.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("service_category_input")
+                )
+                if (category.isNotBlank() && category in existingCategories) {
+                    IconButton(
+                        onClick = {
+                            renameTargetCategory = category
+                            renameDraftText = category
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(p.well)
+                            .border(1.dp, p.border, RoundedCornerShape(10.dp))
+                            .testTag("rename_category_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "ویرایش نام این دسته‌بندی",
+                            tint = p.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(p.accentContainer)
+                            .border(1.dp, p.primary.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showNewCategoryInput = !showNewCategoryInput
+                                newCategoryDraft = ""
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .testTag("new_category_chip"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "ساخت دسته‌بندی جدید",
+                                tint = p.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "دسته جدید",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
                 items(categoryPresets) { preset ->
                     val selected = category == preset
                     Box(
@@ -613,6 +912,8 @@ private fun ServiceEditorBottomSheet(
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 category = preset
+                                categoryManuallyEdited = true
+                                autoPredictedCategory = false
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
@@ -622,6 +923,45 @@ private fun ServiceEditorBottomSheet(
                             color = if (selected) p.onPrimary else p.textSecondary,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showNewCategoryInput) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newCategoryDraft,
+                        onValueChange = { newCategoryDraft = it },
+                        label = { Text("نام دسته‌بندی جدید") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(p.wellRadius),
+                        colors = oledTextFieldColors(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("new_category_input")
+                    )
+                    TextButton(
+                        enabled = newCategoryDraft.isNotBlank(),
+                        onClick = {
+                            val clean = newCategoryDraft.trim()
+                            if (clean.isNotBlank()) {
+                                localCustomCategories = (localCustomCategories + clean).distinct()
+                                category = clean
+                                categoryManuallyEdited = true
+                                autoPredictedCategory = false
+                                showNewCategoryInput = false
+                                newCategoryDraft = ""
+                            }
+                        },
+                        modifier = Modifier.testTag("confirm_new_category_button")
+                    ) {
+                        Text("ایجاد", color = p.primary, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -658,5 +998,51 @@ private fun ServiceEditorBottomSheet(
                 testTag = "save_service_button"
             )
         }
+    }
+
+    renameTargetCategory?.let { oldCat ->
+        AlertDialog(
+            onDismissRequest = { renameTargetCategory = null },
+            containerColor = p.surfaceSolid,
+            title = { Text("ویرایش دسته‌بندی", color = p.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "نام جدید برای دسته‌بندی «$oldCat» را وارد کنید (روی همه خدمات این دسته اعمال می‌شود):",
+                        color = p.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = renameDraftText,
+                        onValueChange = { renameDraftText = it },
+                        label = { Text("نام جدید دسته") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(p.wellRadius),
+                        colors = oledTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameDraftText.trim().isNotBlank() && renameDraftText.trim() != oldCat,
+                    onClick = {
+                        val cleanNew = renameDraftText.trim()
+                        onRenameCategory(oldCat, cleanNew)
+                        localCustomCategories = (localCustomCategories - oldCat + cleanNew).distinct()
+                        category = cleanNew
+                        categoryManuallyEdited = true
+                        renameTargetCategory = null
+                    }
+                ) {
+                    Text("ذخیره تغییر", color = p.primary, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTargetCategory = null }) {
+                    Text("انصراف", color = p.textPrimary)
+                }
+            }
+        )
     }
 }

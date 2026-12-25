@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.DesignServices
 import androidx.compose.material.icons.outlined.Tune
@@ -57,8 +58,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -114,6 +117,8 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
     val template by viewModel.template.collectAsStateWithLifecycle()
     val templateResetVersion by viewModel.templateResetVersion.collectAsStateWithLifecycle()
     val appThemeMode by viewModel.appThemeMode.collectAsStateWithLifecycle()
+    val githubRepoUrl by viewModel.githubRepoUrl.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val invoices by viewModel.invoices.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -121,10 +126,19 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
 
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val activeUndoState = remember { androidx.compose.runtime.mutableStateOf<SnackbarEvent?>(null) }
     LaunchedEffect(Unit) {
-        viewModel.snackbar.collect { msg ->
+        viewModel.snackbar.collect { event ->
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(msg)
+            activeUndoState.value = event
+            val result = snackbarHostState.showSnackbar(
+                message = event.message,
+                actionLabel = event.actionLabel,
+                duration = if (event.isUndo) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                event.onAction?.invoke()
+            }
         }
     }
 
@@ -162,16 +176,55 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = {
                         SnackbarHost(snackbarHostState) { data ->
+                            val currentEvt = activeUndoState.value
+                            val showUndoArrow = currentEvt?.isUndo == true && data.visuals.actionLabel != null
                             Snackbar(
-                                snackbarData = data,
                                 containerColor = p.surfaceSolid,
                                 contentColor = p.textPrimary,
-                                actionColor = p.primary,
                                 shape = RoundedCornerShape(p.cardRadius),
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
-                            )
+                                    .border(1.dp, p.border, RoundedCornerShape(p.cardRadius)),
+                                action = if (data.visuals.actionLabel != null) {
+                                    {
+                                        Row(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (showUndoArrow) p.primary else Color.Transparent)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    data.performAction()
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .testTag("snackbar_undo_button"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (showUndoArrow) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                                    contentDescription = "برگرداندن",
+                                                    tint = p.onPrimary,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = data.visuals.actionLabel.orEmpty(),
+                                                color = if (showUndoArrow) p.onPrimary else p.primary,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
+                                } else null
+                            ) {
+                                Text(
+                                    text = data.visuals.message,
+                                    color = p.textPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     },
                     bottomBar = {
@@ -262,9 +315,7 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         rateState = rateState,
                                         services = services,
                                         template = template,
-                                        appThemeMode = appThemeMode,
                                         cartCount = cartCount,
-                                        onCycleTheme = viewModel::cycleAppThemeMode,
                                         onRefreshTgju = { viewModel.refreshRateFromTgju(silentOnError = false) },
                                         onSwitchToTgju = viewModel::switchToTgjuSource,
                                         onSetManualRate = viewModel::setManualRate,
@@ -277,8 +328,10 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         services = services,
                                         rateState = rateState,
                                         template = template,
+                                        serviceEstimator = viewModel.serviceEstimator,
                                         onSaveService = viewModel::saveService,
                                         onDeleteService = viewModel::deleteService,
+                                        onRenameCategory = viewModel::renameCategory,
                                         onAddServiceToCart = { viewModel.addServiceToDraft(it) }
                                     )
 
@@ -306,9 +359,15 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         resetVersion = templateResetVersion,
                                         appThemeMode = appThemeMode,
                                         rateState = rateState,
+                                        githubRepoUrl = githubRepoUrl,
+                                        updateState = updateState,
                                         onSelectTheme = viewModel::setAppThemeMode,
                                         onUpdateTemplate = viewModel::updateTemplate,
                                         onSetAutoFetch = viewModel::setAutoFetchOnStart,
+                                        onSaveGithubRepoUrl = viewModel::saveGithubRepoUrl,
+                                        onCheckForUpdate = viewModel::checkForGithubUpdate,
+                                        onBuildBackupJson = viewModel::buildBackupJson,
+                                        onImportBackupJson = viewModel::importBackupJson,
                                         onOpenSamplePreview = viewModel::openSampleTemplatePreview,
                                         onResetDefaults = viewModel::resetTemplateToDefaults
                                     )
@@ -324,9 +383,9 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
 
 /**
  * Distinct bottom navigation style per theme:
- * - BINANCE: Full-width docked flat fintech bar with sharp top hairline & golden active icon/text.
- * - IPHONE_GLASS: Floating Liquid Glass translucent pill dock with bright specular rim.
- * - FLCLASH: Clean Material You / M3 dark navigation bar with rounded tonal capsule indicator.
+ * - BINANCE & RUST: Full-width docked flat bar with sharp top hairline & active pill.
+ * - SOFT_GLASS: Floating milky frosted glass pill dock with luminous specular rim.
+ * - FLUTTER & REACT: Clean Material 3 dark floating bar with rounded capsule indicator.
  */
 @Composable
 private fun ThemeAwareBottomDock(
@@ -339,15 +398,18 @@ private fun ThemeAwareBottomDock(
     val activeIdx = Destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
     val density = LocalDensity.current
 
-    val isFloating = p.mode != AppThemeMode.BINANCE
-    val outerPadH = if (p.mode == AppThemeMode.IPHONE_GLASS) 16.dp else if (p.mode == AppThemeMode.FLCLASH) 10.dp else 0.dp
+    val isFloating = p.mode != AppThemeMode.BINANCE && p.mode != AppThemeMode.RUST
+    val outerPadH = when (p.mode) {
+        AppThemeMode.SOFT_GLASS -> 16.dp
+        AppThemeMode.FLUTTER, AppThemeMode.REACT -> 10.dp
+        else -> 0.dp
+    }
     val outerPadV = if (isFloating) 8.dp else 0.dp
     val dockShape = remember(p.dockRadius) { RoundedCornerShape(p.dockRadius) }
     val pillShape = remember(p.mode) {
         when (p.mode) {
-            AppThemeMode.BINANCE -> RoundedCornerShape(10.dp)
-            AppThemeMode.IPHONE_GLASS -> CircleShape
-            AppThemeMode.FLCLASH -> CircleShape
+            AppThemeMode.BINANCE, AppThemeMode.RUST -> RoundedCornerShape(10.dp)
+            AppThemeMode.SOFT_GLASS, AppThemeMode.FLUTTER, AppThemeMode.REACT -> CircleShape
         }
     }
 
@@ -361,13 +423,20 @@ private fun ThemeAwareBottomDock(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (p.mode == AppThemeMode.BINANCE) 60.dp else 64.dp)
+                .height(if (!isFloating) 60.dp else 64.dp)
                 .let { base ->
                     if (isFloating) {
                         base
                             .clip(dockShape)
-                            .background(p.dockBackground, dockShape)
-                            .border(1.dp, if (p.isGlass) p.cardBorderBrush else androidx.compose.ui.graphics.SolidColor(p.border), dockShape)
+                            .let { d ->
+                                if (p.isGlass) d.background(p.glassSurfaceBrush, dockShape)
+                                else d.background(p.dockBackground, dockShape)
+                            }
+                            .border(
+                                1.dp,
+                                if (p.isGlass) p.cardBorderBrush else androidx.compose.ui.graphics.SolidColor(p.border),
+                                dockShape
+                            )
                             .padding(5.dp)
                     } else {
                         base.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -382,7 +451,7 @@ private fun ThemeAwareBottomDock(
             )
 
             // Active gliding indicator
-            if (p.mode == AppThemeMode.BINANCE) {
+            if (!isFloating) {
                 Box(
                     modifier = Modifier
                         .width(itemWidth)
@@ -407,7 +476,7 @@ private fun ThemeAwareBottomDock(
                         .clip(pillShape)
                         .background(p.navIndicator, pillShape)
                         .let {
-                            if (p.isGlass) it.border(1.dp, Color.White.copy(alpha = 0.40f), pillShape)
+                            if (p.isGlass) it.border(1.dp, Color.White.copy(alpha = 0.55f), pillShape)
                             else it
                         }
                 )
@@ -423,7 +492,7 @@ private fun ThemeAwareBottomDock(
                         animationSpec = spring(stiffness = 700f, dampingRatio = 0.6f),
                         label = "dock_item_scale"
                     )
-                    val activeTint = if (p.mode == AppThemeMode.IPHONE_GLASS) Color.White else p.primary
+                    val activeTint = if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary
                     val tint by animateColorAsState(
                         targetValue = if (selected) activeTint else p.textSecondary,
                         animationSpec = tween(180),

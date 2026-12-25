@@ -38,7 +38,6 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -95,9 +94,7 @@ fun HomeScreen(
     rateState: RateState,
     services: List<ServiceEntity>,
     template: InvoiceTemplate,
-    appThemeMode: AppThemeMode,
     cartCount: Int,
-    onCycleTheme: () -> Unit,
     onRefreshTgju: () -> Unit,
     onSwitchToTgju: () -> Unit,
     onSetManualRate: (Long) -> Unit,
@@ -156,99 +153,56 @@ fun HomeScreen(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Cart Shortcut
+                val cartInteraction = remember { MutableInteractionSource() }
+                val cartPressed by cartInteraction.collectIsPressedAsState()
+                val cartOffset by animateDpAsState(
+                    targetValue = if (cartPressed) 1.5.dp else 0.dp,
+                    animationSpec = spring(stiffness = 900f),
+                    label = "cart_key_press"
+                )
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .offset(y = cartOffset)
+                        .clip(RoundedCornerShape(p.buttonRadius))
+                        .background(if (cartCount > 0) p.accentContainer else p.surface)
+                        .border(
+                            1.dp,
+                            if (cartCount > 0) p.primary.copy(alpha = 0.65f) else p.border,
+                            RoundedCornerShape(p.buttonRadius)
+                        )
+                        .clickable(
+                            interactionSource = cartInteraction,
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenInvoices()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("home_cart_shortcut")
                 ) {
-                    // 1-tap theme cycle pill (Binance -> iPhone Glass -> FlClash)
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(p.buttonRadius))
-                            .background(p.surface)
-                            .border(1.dp, p.border, RoundedCornerShape(p.buttonRadius))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onCycleTheme()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp)
-                            .testTag("home_theme_cycle_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "تغییر تم",
-                                tint = p.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = when (appThemeMode) {
-                                    AppThemeMode.BINANCE -> "Binance"
-                                    AppThemeMode.IPHONE_GLASS -> "Glass"
-                                    AppThemeMode.FLCLASH -> "FlClash"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = p.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // Cart Shortcut
-                    val cartInteraction = remember { MutableInteractionSource() }
-                    val cartPressed by cartInteraction.collectIsPressedAsState()
-                    val cartOffset by animateDpAsState(
-                        targetValue = if (cartPressed) 1.5.dp else 0.dp,
-                        animationSpec = spring(stiffness = 900f),
-                        label = "cart_key_press"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .offset(y = cartOffset)
-                            .clip(RoundedCornerShape(p.buttonRadius))
-                            .background(if (cartCount > 0) p.accentContainer else p.surface)
-                            .border(
-                                1.dp,
-                                if (cartCount > 0) p.primary.copy(alpha = 0.65f) else p.border,
-                                RoundedCornerShape(p.buttonRadius)
-                            )
-                            .clickable(
-                                interactionSource = cartInteraction,
-                                indication = null
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenInvoices()
-                            }
-                            .padding(horizontal = 11.dp, vertical = 10.dp)
-                            .testTag("home_cart_shortcut")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                contentDescription = "فاکتور جاری",
-                                tint = if (cartCount > 0) p.primary else p.textSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = if (cartCount > 0) {
-                                    "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
-                                } else {
-                                    "فاکتور"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (cartCount > 0) p.primary else p.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                            contentDescription = "فاکتور جاری",
+                            tint = if (cartCount > 0) p.primary else p.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (cartCount > 0) {
+                                "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
+                            } else {
+                                "فاکتور جدید"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (cartCount > 0) p.primary else p.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }

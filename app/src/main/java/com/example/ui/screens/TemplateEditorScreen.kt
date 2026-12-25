@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,15 +26,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,15 +59,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
@@ -69,9 +81,17 @@ import com.example.data.model.PaperSize
 import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
+import com.example.data.network.UpdateCheckResult
+import com.example.ui.components.GithubBrandIcon
+import com.example.ui.components.InstagramBrandIcon
 import com.example.ui.components.OledCard
+import com.example.ui.components.OledOutlinedButton
+import com.example.ui.components.PhoneBrandIcon
 import com.example.ui.components.SegmentedPillSelector
 import com.example.ui.components.SkeuoSwitch
+import com.example.ui.components.SmsBrandIcon
+import com.example.ui.components.TelegramBrandIcon
+import com.example.ui.components.WhatsappBrandIcon
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
@@ -84,16 +104,59 @@ fun TemplateEditorScreen(
     resetVersion: Int,
     appThemeMode: AppThemeMode,
     rateState: RateState,
+    githubRepoUrl: String,
+    updateState: UpdateCheckResult,
     onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
+    onSaveGithubRepoUrl: (String) -> Unit,
+    onCheckForUpdate: (String) -> Unit,
+    onBuildBackupJson: () -> String,
+    onImportBackupJson: (String) -> Unit,
     onOpenSamplePreview: () -> Unit,
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val p = AppTheme.palette
     val haptic = LocalHapticFeedback.current
     val useFa = template.usePersianDigits
+    var showResetWarning by remember { mutableStateOf(false) }
+    var repoDraft by remember(githubRepoUrl, resetVersion) { mutableStateOf(githubRepoUrl) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = onBuildBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("خطا در باز کردن مسیر خروجی")
+            }.onSuccess {
+                backupStatus = "فایل پشتیبان با موفقیت ذخیره شد"
+            }.onFailure {
+                backupStatus = "ذخیره فایل پشتیبان ناموفق بود"
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("خطا در خواندن فایل")
+            }.onSuccess { content ->
+                onImportBackupJson(content)
+                backupStatus = "عملیات بازیابی فایل پشتیبان انجام شد"
+            }.onFailure {
+                backupStatus = "خواندن فایل پشتیبان ناموفق بود"
+            }
+        }
+    }
     // Sync numeric text fields ONLY on initial load / explicit reset / invoice counter bump
     var defaultTaxText by remember(resetVersion) {
         mutableStateOf(if (template.defaultTaxPercent > 0.0) template.defaultTaxPercent.toString().removeSuffix(".0") else "")
@@ -129,15 +192,18 @@ fun TemplateEditorScreen(
                         color = p.primary
                     )
                 }
-                TextButton(onClick = onResetDefaults) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(18.dp))
+                TextButton(
+                    onClick = { showResetWarning = true },
+                    modifier = Modifier.testTag("reset_defaults_button")
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = p.danger, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("پیش‌فرض", color = p.textSecondary, style = MaterialTheme.typography.labelMedium)
+                    Text("پیش‌فرض", color = p.danger, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Visual 3-Theme Switcher Card (Binance / iPhone Glass / FlClash 0.9.7)
+        // Visual 5-Theme Switcher Card (Binance / SoftGlass / Flutter / Rust / React)
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
@@ -158,86 +224,28 @@ fun TemplateEditorScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppThemeMode.entries.forEach { mode ->
-                        val preview = paletteForMode(mode)
-                        val isSelected = appThemeMode == mode
-                        val cardShape = remember(preview.cardRadius) {
-                            RoundedCornerShape(if (preview.cardRadius > 16.dp) 16.dp else preview.cardRadius)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(cardShape)
-                                .background(preview.surfaceSolid, cardShape)
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) preview.primary else p.border,
-                                    shape = cardShape
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectTheme(mode)
-                                }
-                                .padding(10.dp)
-                                .testTag("theme_option_${mode.name.lowercase()}"),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                val rows = remember { AppThemeMode.entries.chunked(2) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowModes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Mini swatch preview bar
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(preview.primary)
+                            rowModes.forEach { mode ->
+                                ThemePreviewCard(
+                                    mode = mode,
+                                    isSelected = appThemeMode == mode,
+                                    unselectedBorder = p.border,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectTheme(mode)
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(preview.positive)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(preview.danger)
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "فعال",
-                                        tint = preview.primary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
                             }
-                            Text(
-                                text = when (mode) {
-                                    AppThemeMode.BINANCE -> "Binance"
-                                    AppThemeMode.IPHONE_GLASS -> "Glass آیفون"
-                                    AppThemeMode.FLCLASH -> "FlClash 0.9.7"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = preview.textPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = mode.subtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = preview.textSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (rowModes.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -476,27 +484,23 @@ fun TemplateEditorScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = p.textSecondary
                             )
-                            IconToggleRow(
-                                icon = Icons.Rounded.Call,
-                                badgeColor = Color(0xFF16A34A),
+                            BrandIconToggleRow(
+                                iconContent = { alpha -> PhoneBrandIcon(size = 26.dp, alpha = alpha) },
                                 title = "لوگوی تلفن کنار شماره",
                                 checked = template.showPhoneIcon
                             ) { v -> onUpdateTemplate { it.copy(showPhoneIcon = v) } }
-                            IconToggleRow(
-                                icon = Icons.Rounded.Sms,
-                                badgeColor = Color(0xFF2563EB),
+                            BrandIconToggleRow(
+                                iconContent = { alpha -> SmsBrandIcon(size = 26.dp, alpha = alpha) },
                                 title = "لوگوی پیامک (SMS) کنار شماره",
                                 checked = template.showSmsIcon
                             ) { v -> onUpdateTemplate { it.copy(showSmsIcon = v) } }
-                            IconToggleRow(
-                                icon = Icons.Rounded.Chat,
-                                badgeColor = Color(0xFF25D366),
+                            BrandIconToggleRow(
+                                iconContent = { alpha -> WhatsappBrandIcon(size = 26.dp, alpha = alpha) },
                                 title = "لوگوی واتساپ کنار شماره",
                                 checked = template.showWhatsappIcon
                             ) { v -> onUpdateTemplate { it.copy(showWhatsappIcon = v) } }
-                            IconToggleRow(
-                                icon = Icons.Rounded.Send,
-                                badgeColor = Color(0xFF26A5E4),
+                            BrandIconToggleRow(
+                                iconContent = { alpha -> TelegramBrandIcon(size = 26.dp, alpha = alpha) },
                                 title = "لوگوی تلگرام کنار شماره",
                                 checked = template.showTelegramIcon
                             ) { v -> onUpdateTemplate { it.copy(showTelegramIcon = v) } }
@@ -505,9 +509,8 @@ fun TemplateEditorScreen(
 
                     HorizontalDivider(color = p.border)
 
-                    IconToggleRow(
-                        icon = Icons.Rounded.CameraAlt,
-                        badgeColor = Color(0xFFE1306C),
+                    BrandIconToggleRow(
+                        iconContent = { alpha -> InstagramBrandIcon(size = 26.dp, alpha = alpha) },
                         title = "نمایش پیج اینستاگرام و لوگو",
                         checked = template.showInstagram
                     ) { v -> onUpdateTemplate { it.copy(showInstagram = v) } }
@@ -670,7 +673,340 @@ fun TemplateEditorScreen(
             )
         }
 
+        // Backup Export / Import Card
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Text(
+                    text = "پشتیبان‌گیری و بازیابی (Import / Export)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = p.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "خروجی کامل JSON شامل تمام دسته‌بندی‌ها، خدمات، تم، قالب فاکتور و تنظیمات برنامه.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.textSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    YellowPrimaryButton(
+                        text = "خروجی (Export)",
+                        onClick = {
+                            exportLauncher.launch("FACToR_backup.json")
+                        },
+                        icon = {
+                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        modifier = Modifier.weight(1f),
+                        testTag = "export_backup_button"
+                    )
+                    OledOutlinedButton(
+                        text = "ورودی (Import)",
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        icon = {
+                            Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp))
+                        },
+                        borderColor = p.border,
+                        contentColor = p.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        testTag = "import_backup_button"
+                    )
+                }
+                backupStatus?.let { status ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.positive,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Developer Credit & GitHub Update Check Card
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Text(
+                    text = "توسعه‌دهنده و بروزرسانی",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = p.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Developer name: raoofco
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "توسعه‌دهنده",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = p.textSecondary
+                    )
+                    Text(
+                        text = "raoofco",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Project GitHub link underneath
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(p.wellRadius))
+                        .background(p.well)
+                        .border(1.dp, p.border, RoundedCornerShape(p.wellRadius))
+                        .clickable {
+                            val target = repoDraft.trim().ifBlank { githubRepoUrl }
+                            val safeUrl = if (target.startsWith("http")) target else "https://github.com/$target"
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("github_repo_link"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GithubBrandIcon(size = 28.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "لینک گیت‌هاب پروژه",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = p.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = repoDraft.ifBlank { githubRepoUrl },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = "باز کردن گیت‌هاب", tint = p.textSecondary, modifier = Modifier.size(18.dp))
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Developer Instagram: hexxow
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(p.wellRadius))
+                        .background(p.well)
+                        .border(1.dp, p.border, RoundedCornerShape(p.wellRadius))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://instagram.com/hexxow")))
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("developer_instagram_link"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    InstagramBrandIcon(size = 28.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "اینستاگرام توسعه‌دهنده",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = p.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "@hexxow",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = "باز کردن اینستاگرام", tint = p.textSecondary, modifier = Modifier.size(18.dp))
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Configurable GitHub repo URL + Update Check
+                OutlinedTextField(
+                    value = repoDraft,
+                    onValueChange = { v ->
+                        repoDraft = v
+                        onSaveGithubRepoUrl(v)
+                    },
+                    label = { Text("آدرس مخزن گیت‌هاب برای آپدیت") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "نسخه فعلی: ${Formatters.formatDigits(BuildConfig.VERSION_NAME, useFa)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = { onCheckForUpdate(BuildConfig.VERSION_NAME) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = p.primary,
+                        enabled = updateState !is UpdateCheckResult.Checking,
+                        modifier = Modifier.testTag("check_github_update_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (updateState is UpdateCheckResult.Checking) {
+                                CircularProgressIndicator(
+                                    color = p.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(16.dp))
+                            }
+                            Text(
+                                text = if (updateState is UpdateCheckResult.Checking) "در حال بررسی..." else "بررسی آپدیت از گیت‌هاب",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                when (updateState) {
+                    is UpdateCheckResult.UpToDate -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "برنامه به‌روز است (نسخه ${updateState.currentVersion}).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.positive,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(p.accentContainer)
+                                .border(1.dp, p.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "نسخه جدید موجود است: ${updateState.latestVersion}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            if (updateState.releaseNotes.isNotBlank()) {
+                                Text(
+                                    text = updateState.releaseNotes,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.textSecondary,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            YellowPrimaryButton(
+                                text = "مشاهده و دانلود از گیت‌هاب",
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl)))
+                                    }
+                                },
+                                icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = updateState.message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.gold
+                        )
+                    }
+                    else -> {}
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    if (showResetWarning) {
+        AlertDialog(
+            onDismissRequest = { showResetWarning = false },
+            containerColor = p.surfaceSolid,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = p.danger,
+                    modifier = Modifier.size(28.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "هشدار بازگشت به پیش‌فرض",
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Text(
+                    text = "با تایید این گزینه، تمام تنظیمات برنامه، تم ظاهری، قالب فاکتور و لیست خدمات به حالت اولیه کارخانه برمی‌گردند. مطمئن هستید؟",
+                    color = p.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showResetWarning = false
+                        onResetDefaults()
+                    },
+                    modifier = Modifier.testTag("confirm_reset_defaults_button")
+                ) {
+                    Text("بله، برگردون به اول", color = p.danger, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetWarning = false }) {
+                    Text("انصراف", color = p.textPrimary)
+                }
+            }
+        )
     }
 }
 
@@ -707,9 +1043,8 @@ private fun TemplateSwitchRow(
 }
 
 @Composable
-private fun IconToggleRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    badgeColor: Color,
+private fun BrandIconToggleRow(
+    iconContent: @Composable (alpha: Float) -> Unit,
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -727,20 +1062,7 @@ private fun IconToggleRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(badgeColor.copy(alpha = if (checked) 1f else 0.35f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(14.dp)
-            )
-        }
+        iconContent(if (checked) 1f else 0.4f)
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
@@ -796,81 +1118,107 @@ private fun LiveMiniInvoicePreview(
         ) {
             val hasContactIcons = template.showBusinessPhone && template.businessPhone.isNotBlank()
             val hasInsta = template.showInstagram && template.instagramHandle.isNotBlank()
-            when (template.headerStyle) {
-                HeaderStyle.MODERN -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                                color = ink,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
+            // Always keep Store Info strictly on LEFT and Invoice # / Date box strictly on RIGHT
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                when (template.headerStyle) {
+                    HeaderStyle.MODERN -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                                 Text(
-                                    text = template.businessSubtitle,
-                                    color = muted,
-                                    fontSize = 6.5.sp,
+                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
+                                    color = ink,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = template.businessSubtitle,
+                                        color = muted,
+                                        fontSize = 6.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(accent)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa),
+                                    color = onAccent,
+                                    fontSize = 6.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = Formatters.formatDigits("1405/10/03", useFa),
+                                    color = onAccent.copy(alpha = 0.85f),
+                                    fontSize = 5.sp
+                                )
                             }
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
+                    }
+                    HeaderStyle.CLASSIC -> {
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(accent)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .fillMaxWidth()
+                                .border(0.7.dp, border, RoundedCornerShape(4.dp))
+                                .padding(5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa),
-                                color = onAccent,
-                                fontSize = 6.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
+                                    color = ink,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
+                                    Text(template.businessSubtitle, color = muted, fontSize = 5.5.sp, maxLines = 1)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Column(
+                                modifier = Modifier
+                                    .border(0.8.dp, accent, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa), color = ink, fontSize = 5.8.sp, fontWeight = FontWeight.Bold)
+                                Text(Formatters.formatDigits("1405/10/03", useFa), color = muted, fontSize = 5.sp)
+                            }
                         }
                     }
-                }
-                HeaderStyle.CLASSIC -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.7.dp, border, RoundedCornerShape(4.dp))
-                            .padding(5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                            color = ink,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Box(modifier = Modifier.fillMaxWidth(0.7f).height(1.dp).background(accent))
-                        Text("فاکتور فروش • ${Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa)}", color = muted, fontSize = 6.sp)
-                    }
-                }
-                HeaderStyle.MINIMAL -> {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                                color = ink,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Text(Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa), color = muted, fontSize = 6.5.sp)
+                    HeaderStyle.MINIMAL -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
+                                    color = ink,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa), color = ink, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                                    Text(Formatters.formatDigits("1405/10/03", useFa), color = muted, fontSize = 5.sp)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(accent))
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(accent))
                     }
                 }
             }
@@ -1055,3 +1403,123 @@ private fun MiniContactDot(color: Color) {
             .background(color)
     )
 }
+
+@Composable
+private fun ThemePreviewCard(
+    mode: AppThemeMode,
+    isSelected: Boolean,
+    unselectedBorder: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val preview = paletteForMode(mode)
+    val cardShape = remember(preview.cardRadius) {
+        RoundedCornerShape(if (preview.cardRadius > 18.dp) 18.dp else preview.cardRadius)
+    }
+    Column(
+        modifier = modifier
+            .clip(cardShape)
+            .let { base ->
+                if (preview.isGlass) {
+                    base.background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF283A60), Color(0xFF372C5C), Color(0xFF1D384B))
+                        ),
+                        cardShape
+                    )
+                } else {
+                    base.background(preview.surfaceSolid, cardShape)
+                }
+            }
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) preview.primary else unselectedBorder,
+                shape = cardShape
+            )
+            .clickable(onClick = onClick)
+            .padding(11.dp)
+            .testTag("theme_option_${mode.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (preview.mode == AppThemeMode.SOFT_GLASS || preview.mode == AppThemeMode.FLUTTER) {
+                            preview.primaryBrush
+                        } else {
+                            Brush.linearGradient(listOf(preview.primary, preview.primary))
+                        }
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(preview.positive)
+            )
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(if (preview.isGlass) preview.secondary else preview.danger)
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(preview.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "فعال",
+                        tint = preview.onPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
+        // Tiny frosted/card strip preview inside each swatch card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(if (preview.isGlass) Color(0x4DFFFFFF) else preview.surfaceElevated)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(preview.primaryBrush)
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = mode.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = preview.textPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text(
+                text = mode.subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = preview.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

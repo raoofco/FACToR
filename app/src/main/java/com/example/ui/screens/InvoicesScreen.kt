@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -83,6 +84,7 @@ import com.example.ui.components.skeuoHorizontalGroove
 import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import com.example.util.PersianDateUtils
 
 @Composable
 fun InvoicesScreen(
@@ -242,6 +244,99 @@ fun InvoicesScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Invoice Date selector (Today / Custom Jalali)
+                    item {
+                        OledCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CalendarToday,
+                                        contentDescription = null,
+                                        tint = p.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = "تاریخ فاکتور",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = p.textPrimary
+                                    )
+                                }
+                                Text(
+                                    text = Formatters.formatDigits(
+                                        if (draft.useCustomDate && draft.customJalaliDate.isNotBlank())
+                                            draft.customJalaliDate
+                                        else
+                                            PersianDateUtils.todayJalali(false),
+                                        useFa
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SegmentedPillSelector(
+                                options = listOf(false, true),
+                                selected = draft.useCustomDate,
+                                onSelect = { custom ->
+                                    onUpdateDraftMeta {
+                                        it.copy(
+                                            useCustomDate = custom,
+                                            customJalaliDate = if (it.customJalaliDate.isBlank()) {
+                                                PersianDateUtils.todayJalali(false)
+                                            } else it.customJalaliDate
+                                        )
+                                    }
+                                },
+                                labelProvider = { if (it) "دلخواه" else "امروز" },
+                                testTagPrefix = "invoice_date_mode"
+                            )
+                            AnimatedVisibility(visible = draft.useCustomDate) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = draft.customJalaliDate,
+                                        onValueChange = { v ->
+                                            val clean = Formatters.toLatinDigits(v)
+                                                .filter { it.isDigit() || it == '/' || it == '-' }
+                                                .take(10)
+                                            onUpdateDraftMeta { it.copy(customJalaliDate = clean) }
+                                        },
+                                        label = { Text("تاریخ شمسی (مثال: 1405/10/03)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(p.wellRadius),
+                                        colors = oledTextFieldColors(),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("custom_invoice_date_input")
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            onUpdateDraftMeta {
+                                                it.copy(customJalaliDate = PersianDateUtils.todayJalali(false))
+                                            }
+                                        }
+                                    ) {
+                                        Text("امروز", color = p.primary, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

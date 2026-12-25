@@ -11,6 +11,8 @@ import com.example.data.model.InvoiceTemplate
 import com.example.data.model.InvoiceWithItems
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
+import com.example.data.backup.ParsedBackup
+import com.example.data.model.RateSource
 import com.example.data.network.TgjuRateFetcher
 import com.example.data.network.TgjuResult
 import kotlinx.coroutines.flow.Flow
@@ -27,23 +29,97 @@ class AppRepository(
     val rateState: Flow<RateState> = settingsStore.rateStateFlow
     val template: Flow<InvoiceTemplate> = settingsStore.templateFlow
     val appThemeMode: Flow<AppThemeMode> = settingsStore.appThemeModeFlow
+    val githubRepoUrl: Flow<String> = settingsStore.githubRepoUrlFlow
 
     suspend fun saveAppThemeMode(mode: AppThemeMode) {
         settingsStore.saveAppThemeMode(mode)
     }
 
-    suspend fun upgradeDefaultServicesIfNeeded() {
-        val seeded = settingsStore.catalogV2SeededFlow.first()
-        if (seeded) return
+    suspend fun saveGithubRepoUrl(url: String) {
+        settingsStore.saveGithubRepoUrl(url)
+    }
+
+    suspend fun upgradeDefaultServicesIfNeeded(activeRateToman: Long = 82_000L) {
+        val v4Synced = settingsStore.catalogV4SyncedFlow.first()
+        if (v4Synced) return
+
+        // Clean out obsolete legacy v1/v2 starter items so we don't leave stale duplicates
+        val toRemove = AppDatabase.legacyStarterNames + AppDatabase.legacyV2StarterNames
+        serviceDao.deleteByNames(toRemove)
+
         val existing = serviceDao.getAllOnce()
-        val legacyNamesSet = AppDatabase.legacyStarterNames.toSet()
-        serviceDao.deleteByNames(AppDatabase.legacyStarterNames)
-        val remainingNames = existing.map { it.name }.filterNot { it in legacyNamesSet }.toSet()
-        val toInsert = AppDatabase.starterServices().filterNot { it.name in remainingNames }
-        if (toInsert.isNotEmpty()) {
-            serviceDao.insertAll(toInsert)
+        val starterList = AppDatabase.starterServices()
+        val starterByName = starterList.associateBy { it.name }
+        val estimator = com.example.data.network.SmartServiceEstimator()
+        val rate = activeRateToman.coerceAtLeast(1L)
+
+        // One-time update: apply real market-calibrated prices to matching existing services
+        existing.forEach { current ->
+            val updatedStarter = starterByName[current.name]
+            if (updatedStarter != null) {
+                serviceDao.update(
+                    current.copy(
+                        usdPrice = updatedStarter.usdPrice,
+                        unit = updatedStarter.unit,
+                        description = updatedStarter.description,
+                        category = updatedStarter.category,
+                        sortOrder = updatedStarter.sortOrder
+                    )
+                )
+            } else {
+                val benchmark = estimator.lookupLocalBenchmark(current.name, rate)
+                if (benchmark != null) {
+                    serviceDao.update(
+                        current.copy(
+                            usdPrice = benchmark.usdPrice
+                        )
+                    )
+                }
+            }
         }
+
+        // Add any missing real-market starter services
+        val existingNames = existing.map { it.name }.toSet()
+        val missing = starterList.filterNot { it.name in existingNames }
+        if (missing.isNotEmpty()) {
+            serviceDao.insertAll(missing)
+        }
+
         settingsStore.markCatalogV2Seeded()
+        settingsStore.markCatalogV3Seeded()
+        settingsStore.markCatalogV4Synced()
+    }
+
+    suspend fun renameCategory(oldName: String, newName: String) {
+        val cleanOld = oldName.trim()
+        val cleanNew = newName.trim()
+        if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
+        serviceDao.renameCategory(cleanOld, cleanNew)
+    }
+
+    suspend fun replaceAllServices(services: List<ServiceEntity>) {
+        serviceDao.replaceAll(services)
+    }
+
+    suspend fun applyImportedBackup(backup: ParsedBackup) {
+        settingsStore.saveAppThemeMode(backup.themeMode)
+        settingsStore.saveGithubRepoUrl(backup.githubRepoUrl)
+        settingsStore.saveTemplate(backup.template)
+        settingsStore.setAutoFetchOnStart(backup.autoFetchOnStart)
+        if (backup.rateSource == RateSource.MANUAL) {
+            settingsStore.saveManualRate(backup.activeRateToman)
+        }
+        if (backup.services.isNotEmpty()) {
+            serviceDao.replaceAll(backup.services)
+        }
+    }
+
+    suspend fun resetAllDefaultsToInitialState() {
+        settingsStore.saveAppThemeMode(AppThemeMode.BINANCE)
+        settingsStore.saveTemplate(InvoiceTemplate())
+        settingsStore.saveGithubRepoUrl(com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO)
+        settingsStore.setAutoFetchOnStart(true)
+        serviceDao.replaceAll(AppDatabase.starterServices())
     }
 
     suspend fun saveService(service: ServiceEntity): Long {
