@@ -260,8 +260,8 @@ fun ServicesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.id }) { service ->
                         val toman = Formatters.convertUsdToToman(
@@ -270,122 +270,114 @@ fun ServicesScreen(
                             rounding = template.roundingMode
                         )
                         OledCard(
-                            contentPadding = PaddingValues(14.dp),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             backgroundColor = CarbonSurface
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = service.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (service.description.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = service.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TextSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 4.dp)
+                                ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = service.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (service.category.isNotBlank()) {
+                                            Text(
+                                                text = service.category,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextTertiary,
+                                                maxLines = 1,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(ElevatedSurface)
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = Formatters.formatUsd(service.usdPrice, useFa),
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = OnYellowText,
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(5.dp))
                                                 .background(SignalYellow)
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                         Text(
-                                            text = "${Formatters.formatToman(toman, useFa, withUnit = true)} / ${service.unit}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = SignalYellow,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    if (service.category.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "دسته: ${service.category}",
+                                            text = "${Formatters.formatToman(toman, useFa)} ت / ${service.unit}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextTertiary
+                                            color = SignalYellow,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                            }
 
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
+                                IconButton(
                                     onClick = { onAddServiceToCart(service) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = YellowTintContainer,
-                                    border = BorderStroke(1.dp, SignalYellow.copy(alpha = 0.4f))
+                                    modifier = Modifier.testTag("add_service_to_cart_${service.id}")
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(YellowTintContainer),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
+                                            contentDescription = "افزودن به فاکتور",
                                             tint = SignalYellow,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "افزودن به فاکتور",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SignalYellow,
-                                            fontWeight = FontWeight.Bold
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-
-                                Row {
-                                    IconButton(
-                                        onClick = {
-                                            editingService = service
-                                            showEditor = true
-                                        },
-                                        modifier = Modifier.testTag("edit_service_${service.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "ویرایش خدمت",
-                                            tint = TextSecondary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { pendingDelete = service },
-                                        modifier = Modifier.testTag("delete_service_${service.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف خدمت",
-                                            tint = DangerRed,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                IconButton(
+                                    onClick = {
+                                        editingService = service
+                                        showEditor = true
+                                    },
+                                    modifier = Modifier.testTag("edit_service_${service.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "ویرایش خدمت",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { pendingDelete = service },
+                                    modifier = Modifier.testTag("delete_service_${service.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "حذف خدمت",
+                                        tint = DangerRed,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }

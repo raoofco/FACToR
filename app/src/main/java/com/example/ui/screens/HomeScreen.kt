@@ -377,7 +377,8 @@ fun HomeScreen(
                     rounding = template.roundingMode
                 )
                 OledCard(
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     backgroundColor = CarbonSurface
                 ) {
                     Row(
@@ -385,23 +386,17 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = service.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = service.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = Formatters.formatUsd(service.usdPrice, useFa),
@@ -409,33 +404,39 @@ fun HomeScreen(
                                     color = SignalYellow,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(YellowTintContainer)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                                 Text(
                                     text = "هر ${service.unit}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextTertiary
+                                    color = TextTertiary,
+                                    maxLines = 1
                                 )
                             }
                         }
 
-                        Column(horizontalAlignment = Alignment.End) {
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Text(
                                 text = Formatters.formatToman(tomanPrice, useFa),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
                             )
                             Text(
                                 text = "تومان",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = TextSecondary,
+                                maxLines = 1
                             )
                         }
-
-                        Spacer(modifier = Modifier.width(6.dp))
 
                         IconButton(
                             onClick = { onAddServiceToCart(service) },
@@ -443,8 +444,8 @@ fun HomeScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(SignalYellow),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -452,7 +453,7 @@ fun HomeScreen(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "افزودن به فاکتور",
                                     tint = OnYellowText,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -630,7 +631,7 @@ private fun HeroRateCard(
                 options = listOf(RateSource.TGJU, RateSource.MANUAL),
                 selected = rateState.source,
                 onSelect = onSwitchSource,
-                labelProvider = { if (it == RateSource.TGJU) "خودکار (TGJU)" else "نرخ دستی" },
+                labelProvider = { if (it == RateSource.TGJU) "خودکار (tgju)" else "نرخ دستی" },
                 testTagPrefix = "rate_source_toggle"
             )
 
@@ -641,7 +642,7 @@ private fun HeroRateCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 YellowPrimaryButton(
-                    text = if (rateState.isRefreshing) "در حال دریافت..." else "بروزرسانی از TGJU",
+                    text = if (rateState.isRefreshing) "در حال دریافت..." else "بروزرسانی tgju",
                     onClick = onRefreshTgju,
                     enabled = !rateState.isRefreshing,
                     icon = {

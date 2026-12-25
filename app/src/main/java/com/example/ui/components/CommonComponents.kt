@@ -220,30 +220,32 @@ fun RateSourcePill(
     modifier: Modifier = Modifier
 ) {
     val isLive = source == RateSource.TGJU
-    val bg = if (isLive) LiveGreenContainer else YellowTintContainer
     val dot = if (isLive) LiveGreen else SignalYellow
-    val text = if (isLive) "زنده از TGJU" else "نرخ دستی"
+    val text = if (isLive) "tgju" else "دستی"
 
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(bg)
-            .border(1.dp, dot.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .background(Color.Black)
+            .border(1.dp, if (isLive) HairlineBorder else dot.copy(alpha = 0.4f), CircleShape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(5.dp)
                 .clip(CircleShape)
                 .background(dot)
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = dot,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)
+            ),
+            color = if (isLive) TextSecondary else dot,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
     }
 }
