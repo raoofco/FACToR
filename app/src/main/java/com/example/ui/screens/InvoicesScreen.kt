@@ -21,6 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PostAdd
@@ -55,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DraftInvoiceItem
@@ -70,9 +76,16 @@ import com.example.ui.components.OledCard
 import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.QuantityStepper
 import com.example.ui.components.SegmentedPillSelector
+import com.example.ui.components.SkeuoSquareActionKey
+import com.example.ui.components.SkeuoSwitch
 import com.example.ui.components.YellowPrimaryButton
+import com.example.ui.components.skeuoHorizontalGroove
+import com.example.ui.components.skeuoRaisedSurface
+import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.DangerRed
+import com.example.ui.theme.DockBottom
+import com.example.ui.theme.DockTop
 import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.GraphiteSurface
 import com.example.ui.theme.HairlineBorder
@@ -82,6 +95,9 @@ import com.example.ui.theme.SignalYellow
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.YellowBevelBottom
+import com.example.ui.theme.YellowBevelTop
+import com.example.ui.theme.YellowRimSpecular
 import com.example.ui.theme.YellowTintContainer
 import com.example.util.Formatters
 
@@ -106,6 +122,7 @@ fun InvoicesScreen(
     modifier: Modifier = Modifier
 ) {
     val useFa = template.usePersianDigits
+    val haptic = LocalHapticFeedback.current
     var subTab by remember { mutableIntStateOf(0) } // 0 = builder, 1 = history
     var showServicePicker by remember { mutableStateOf(false) }
     var showCustomItemSheet by remember { mutableStateOf(false) }
@@ -185,20 +202,33 @@ fun InvoicesScreen(
                             ) {
                                 PaperSize.entries.forEach { size ->
                                     val isSelected = draft.paperSize == size
-                                    Surface(
-                                        onClick = { onUpdateDraftMeta { it.copy(paperSize = size) } },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (isSelected) YellowTintContainer else GraphiteSurface,
-                                        border = BorderStroke(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) SignalYellow else HairlineBorder
-                                        ),
+                                    Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .testTag("paper_size_${size.name}")
+                                            .let {
+                                                if (isSelected) {
+                                                    it.skeuoRaisedSurface(
+                                                        cornerRadius = 14.dp,
+                                                        topColor = Color(0xFF2B2404),
+                                                        bottomColor = Color(0xFF181502),
+                                                        rimColor = SignalYellow.copy(alpha = 0.65f),
+                                                        elevationDp = 3.dp,
+                                                        bottomLipDp = 2.dp
+                                                    )
+                                                } else {
+                                                    it.skeuoRecessedWell(cornerRadius = 14.dp)
+                                                }
+                                            }
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onUpdateDraftMeta { it.copy(paperSize = size) }
+                                            }
+                                            .padding(12.dp)
+                                            .testTag("paper_size_${size.name}"),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
@@ -207,10 +237,16 @@ fun InvoicesScreen(
                                                     .width(if (size == PaperSize.A4) 22.dp else 16.dp)
                                                     .height(if (size == PaperSize.A4) 30.dp else 22.dp)
                                                     .clip(RoundedCornerShape(3.dp))
-                                                    .background(if (isSelected) SignalYellow else ElevatedSurface)
+                                                    .background(
+                                                        if (isSelected) {
+                                                            Brush.verticalGradient(listOf(YellowBevelTop, YellowBevelBottom))
+                                                        } else {
+                                                            Brush.verticalGradient(listOf(Color(0xFF22222A), Color(0xFF141419)))
+                                                        }
+                                                    )
                                                     .border(
                                                         1.dp,
-                                                        if (isSelected) SignalYellow else TextTertiary,
+                                                        if (isSelected) YellowRimSpecular.copy(alpha = 0.6f) else TextTertiary,
                                                         RoundedCornerShape(3.dp)
                                                     )
                                             )
@@ -383,6 +419,83 @@ fun InvoicesScreen(
                                     color = TextPrimary
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
+
+                                // No-Loss Discount Toggle ("تخفیف بدون ضرر")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .skeuoRecessedWell(
+                                            cornerRadius = 12.dp,
+                                            bottomRimColor = if (draft.noLossDiscount) SignalYellow.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f)
+                                        )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onUpdateDraftMeta { it.copy(noLossDiscount = !it.noLossDiscount) }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .testTag("no_loss_discount_toggle"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalOffer,
+                                        contentDescription = null,
+                                        tint = if (draft.noLossDiscount) SignalYellow else TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "تخفیف بدون ضرر (رند به ۵۰)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (draft.noLossDiscount) SignalYellow else TextPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "رند کردن قیمت‌ها به بالا تا مبنای ۵۰ و ثبت مابه‌التفاوت به‌عنوان تخفیف",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    SkeuoSwitch(
+                                        checked = draft.noLossDiscount,
+                                        onCheckedChange = { v -> onUpdateDraftMeta { it.copy(noLossDiscount = v) } }
+                                    )
+                                }
+
+                                if (draft.noLossDiscount && totals.noLossMarkupToman > 0L) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(YellowTintContainer)
+                                            .border(1.dp, SignalYellow.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "مبلغ رند شده (تخفیف): ${Formatters.formatToman(totals.noLossMarkupToman, useFa, withUnit = true)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SignalYellow,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = Formatters.formatOffBadge(totals.effectiveDiscountPercent),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(DangerRed)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -394,7 +507,7 @@ fun InvoicesScreen(
                                             discPctText = clean
                                             onUpdateDraftMeta { it.copy(discountPercent = (clean.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)) }
                                         },
-                                        label = { Text("تخفیف ٪") },
+                                        label = { Text(if (draft.noLossDiscount) "تخفیف اضافه ٪" else "تخفیف ٪") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         shape = RoundedCornerShape(12.dp),
@@ -452,7 +565,40 @@ fun InvoicesScreen(
 
                                 SummaryMiniRow("جمع اقلام", Formatters.formatToman(totals.subtotalToman, useFa, withUnit = true))
                                 if (totals.discountAmountToman > 0) {
-                                    SummaryMiniRow("تخفیف", "-${Formatters.formatToman(totals.discountAmountToman, useFa, withUnit = true)}", SignalYellow)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (draft.noLossDiscount && totals.noLossMarkupToman > 0) "تخفیف کل (با بدون ضرر)" else "تخفیف",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = Formatters.formatOffBadge(totals.effectiveDiscountPercent),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(DangerRed)
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                            Text(
+                                                text = "-${Formatters.formatToman(totals.discountAmountToman, useFa, withUnit = true)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SignalYellow,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
                                 if (totals.taxAmountToman > 0) {
                                     SummaryMiniRow("مالیات", Formatters.formatToman(totals.taxAmountToman, useFa, withUnit = true))
@@ -462,13 +608,13 @@ fun InvoicesScreen(
                     }
                 }
 
-                // Sticky bottom summary CTA
-                Surface(
-                    color = CarbonSurface,
-                    border = BorderStroke(1.dp, HairlineBorder),
+                // Docked hardware summary bar
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(DockTop, DockBottom)))
+                        .skeuoHorizontalGroove()
                 ) {
                     Row(
                         modifier = Modifier
@@ -477,12 +623,42 @@ fun InvoicesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "قابل پرداخت (${draft.paperSize.label})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .skeuoRecessedWell(cornerRadius = 12.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            if (totals.discountAmountToman > 0L) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = Formatters.formatToman(totals.subtotalToman, useFa),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        textDecoration = TextDecoration.LineThrough,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = Formatters.formatOffBadge(totals.effectiveDiscountPercent),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(DangerRed)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "قابل پرداخت (${draft.paperSize.label})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
                             Text(
                                 text = Formatters.formatToman(totals.totalToman, useFa, withUnit = true),
                                 style = MaterialTheme.typography.titleMedium,

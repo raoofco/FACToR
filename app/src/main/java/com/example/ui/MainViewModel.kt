@@ -49,6 +49,7 @@ data class InvoiceDraftState(
     val paperSize: PaperSize = PaperSize.A4,
     val discountPercent: Double = 0.0,
     val discountFixedToman: Long = 0L,
+    val noLossDiscount: Boolean = false,
     val taxPercent: Double = 0.0,
     val useCustomTax: Boolean = false,
     val notes: String = "",
@@ -57,8 +58,11 @@ data class InvoiceDraftState(
 
 data class ComputedDraftTotals(
     val items: List<InvoiceItemEntity>,
+    val originalSubtotalToman: Long,
     val subtotalToman: Long,
+    val noLossMarkupToman: Long,
     val discountAmountToman: Long,
+    val effectiveDiscountPercent: Double,
     val taxAmountToman: Long,
     val totalToman: Long,
     val effectiveTaxPercent: Double
@@ -69,7 +73,8 @@ data class PreviewTarget(
     val items: List<InvoiceItemEntity>,
     val paperSize: PaperSize,
     val isDraft: Boolean,
-    val isSample: Boolean = false
+    val isSample: Boolean = false,
+    val showUsdOverride: Boolean? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -323,35 +328,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         rateToman: Long = rateState.value.activeRateToman,
         tpl: InvoiceTemplate = template.value
     ): ComputedDraftTotals {
+        var originalSubtotal = 0L
         val convertedItems = draftState.items.map { item ->
-            val unitToman = item.customTomanUnitPrice ?: Formatters.convertUsdToToman(
+            val rawUnitToman = item.customTomanUnitPrice ?: Formatters.convertUsdToToman(
                 usd = item.usdUnitPrice,
                 usdRateToman = rateToman,
                 rounding = tpl.roundingMode
             )
-            val lineTotal = unitToman * item.quantity.toLong()
+            originalSubtotal += rawUnitToman * item.quantity.toLong()
+            val displayedUnitToman = if (draftState.noLossDiscount) {
+                Formatters.ceilToNoLoss50(rawUnitToman)
+            } else {
+                rawUnitToman
+            }
+            val lineTotal = displayedUnitToman * item.quantity.toLong()
             InvoiceItemEntity(
                 invoiceId = 0L,
                 title = item.title,
                 description = item.description,
                 unit = item.unit,
                 usdUnitPrice = item.usdUnitPrice,
-                tomanUnitPrice = unitToman,
+                tomanUnitPrice = displayedUnitToman,
                 quantity = item.quantity,
                 lineTotalToman = lineTotal
             )
         }
         val subtotal = convertedItems.sumOf { it.lineTotalToman }
-        val percentDisc = ((subtotal * draftState.discountPercent) / 100.0).roundToLong()
-        val discountAmount = (percentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
+        val noLossMarkup = (subtotal - originalSubtotal).coerceAtLeast(0L)
+        val extraPercentDisc = ((originalSubtotal * draftState.discountPercent) / 100.0).roundToLong()
+        val discountAmount = (noLossMarkup + extraPercentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
+        val effDiscountPercent = if (subtotal > 0L && discountAmount > 0L) {
+            (discountAmount.toDouble() * 100.0) / subtotal.toDouble()
+        } else 0.0
         val afterDiscount = (subtotal - discountAmount).coerceAtLeast(0L)
         val effTax = if (draftState.useCustomTax) draftState.taxPercent else tpl.defaultTaxPercent
         val taxAmount = ((afterDiscount * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
         val total = Formatters.roundToman(afterDiscount + taxAmount, tpl.roundingMode)
         return ComputedDraftTotals(
             items = convertedItems,
+            originalSubtotalToman = originalSubtotal,
             subtotalToman = subtotal,
+            noLossMarkupToman = noLossMarkup,
             discountAmountToman = discountAmount,
+            effectiveDiscountPercent = effDiscountPercent,
             taxAmountToman = taxAmount,
             totalToman = total,
             effectiveTaxPercent = effTax
@@ -378,7 +397,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             usdRateToman = rate.activeRateToman,
             rateSource = if (rate.source == RateSource.TGJU) "TGJU" else "دستی",
             paperSize = d.paperSize.name,
-            discountPercent = d.discountPercent,
+            discountPercent = computed.effectiveDiscountPercent,
             discountFixedToman = d.discountFixedToman,
             taxPercent = computed.effectiveTaxPercent,
             subtotalToman = computed.subtotalToman,
@@ -480,6 +499,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePreviewPaperSize(paperSize: PaperSize) {
         _previewTarget.update { target ->
             target?.copy(paperSize = paperSize)
+        }
+    }
+
+    fun togglePreviewUsdDetails(show: Boolean) {
+        _previewTarget.update { target ->
+            target?.copy(showUsdOverride = show)
         }
     }
 

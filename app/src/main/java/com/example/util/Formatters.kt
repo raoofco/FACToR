@@ -87,6 +87,27 @@ object Formatters {
         return ((amount + step / 2L) / step) * step
     }
 
+    /**
+     * Rounds a price UP to the next multiple of 50 (or 50,000 for Toman prices >= 1,000).
+     * Examples: 110 -> 150, 160 -> 200, 110,000 -> 150,000, 160,000 -> 200,000.
+     */
+    fun ceilToNoLoss50(amount: Long): Long {
+        if (amount <= 0L) return 0L
+        val step = if (amount >= 1_000L) 50_000L else 50L
+        val rem = amount % step
+        return if (rem == 0L) amount else amount + (step - rem)
+    }
+
+    fun formatOffBadge(percent: Double): String {
+        val clamped = percent.coerceIn(0.0, 99.9)
+        val raw = if (clamped % 1.0 == 0.0 || kotlin.math.abs(clamped - clamped.roundToLong()) < 0.05) {
+            clamped.roundToLong().toString()
+        } else {
+            decimalFormat.format((clamped * 10.0).roundToLong() / 10.0)
+        }
+        return "$raw% OFF"
+    }
+
     fun relativeTimeFa(timestampMillis: Long?): String {
         if (timestampMillis == null) return "بروزرسانی نشده"
         val diffSec = ((System.currentTimeMillis() - timestampMillis) / 1000L).coerceAtLeast(0L)

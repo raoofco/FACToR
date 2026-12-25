@@ -38,8 +38,16 @@ class SettingsStore(private val context: Context) {
         val AUTO_FETCH_ON_START = booleanPreferencesKey("auto_fetch_on_start")
 
         val BUSINESS_NAME = stringPreferencesKey("tpl_business_name")
+        val SHOW_BUSINESS_NAME = booleanPreferencesKey("tpl_show_business_name")
         val BUSINESS_SUBTITLE = stringPreferencesKey("tpl_business_subtitle")
         val BUSINESS_PHONE = stringPreferencesKey("tpl_business_phone")
+        val SHOW_BUSINESS_PHONE = booleanPreferencesKey("tpl_show_business_phone")
+        val SHOW_PHONE_ICON = booleanPreferencesKey("tpl_show_phone_icon")
+        val SHOW_SMS_ICON = booleanPreferencesKey("tpl_show_sms_icon")
+        val SHOW_WHATSAPP_ICON = booleanPreferencesKey("tpl_show_whatsapp_icon")
+        val SHOW_TELEGRAM_ICON = booleanPreferencesKey("tpl_show_telegram_icon")
+        val SHOW_INSTAGRAM = booleanPreferencesKey("tpl_show_instagram")
+        val INSTAGRAM_HANDLE = stringPreferencesKey("tpl_instagram_handle")
         val BUSINESS_ADDRESS = stringPreferencesKey("tpl_business_address")
         val ECONOMIC_CODE = stringPreferencesKey("tpl_economic_code")
         val INVOICE_PREFIX = stringPreferencesKey("tpl_invoice_prefix")
@@ -80,8 +88,16 @@ class SettingsStore(private val context: Context) {
         val default = InvoiceTemplate()
         InvoiceTemplate(
             businessName = p[Keys.BUSINESS_NAME] ?: default.businessName,
+            showBusinessName = p[Keys.SHOW_BUSINESS_NAME] ?: default.showBusinessName,
             businessSubtitle = p[Keys.BUSINESS_SUBTITLE] ?: default.businessSubtitle,
             businessPhone = p[Keys.BUSINESS_PHONE] ?: default.businessPhone,
+            showBusinessPhone = p[Keys.SHOW_BUSINESS_PHONE] ?: default.showBusinessPhone,
+            showPhoneIcon = p[Keys.SHOW_PHONE_ICON] ?: default.showPhoneIcon,
+            showSmsIcon = p[Keys.SHOW_SMS_ICON] ?: default.showSmsIcon,
+            showWhatsappIcon = p[Keys.SHOW_WHATSAPP_ICON] ?: default.showWhatsappIcon,
+            showTelegramIcon = p[Keys.SHOW_TELEGRAM_ICON] ?: default.showTelegramIcon,
+            showInstagram = p[Keys.SHOW_INSTAGRAM] ?: default.showInstagram,
+            instagramHandle = p[Keys.INSTAGRAM_HANDLE] ?: default.instagramHandle,
             businessAddress = p[Keys.BUSINESS_ADDRESS] ?: default.businessAddress,
             economicCode = p[Keys.ECONOMIC_CODE] ?: default.economicCode,
             invoicePrefix = p[Keys.INVOICE_PREFIX] ?: default.invoicePrefix,
@@ -151,8 +167,16 @@ class SettingsStore(private val context: Context) {
     suspend fun saveTemplate(template: InvoiceTemplate) {
         context.dataStore.edit { p ->
             p[Keys.BUSINESS_NAME] = template.businessName
+            p[Keys.SHOW_BUSINESS_NAME] = template.showBusinessName
             p[Keys.BUSINESS_SUBTITLE] = template.businessSubtitle
             p[Keys.BUSINESS_PHONE] = template.businessPhone
+            p[Keys.SHOW_BUSINESS_PHONE] = template.showBusinessPhone
+            p[Keys.SHOW_PHONE_ICON] = template.showPhoneIcon
+            p[Keys.SHOW_SMS_ICON] = template.showSmsIcon
+            p[Keys.SHOW_WHATSAPP_ICON] = template.showWhatsappIcon
+            p[Keys.SHOW_TELEGRAM_ICON] = template.showTelegramIcon
+            p[Keys.SHOW_INSTAGRAM] = template.showInstagram
+            p[Keys.INSTAGRAM_HANDLE] = template.instagramHandle
             p[Keys.BUSINESS_ADDRESS] = template.businessAddress
             p[Keys.ECONOMIC_CODE] = template.economicCode
             p[Keys.INVOICE_PREFIX] = template.invoicePrefix

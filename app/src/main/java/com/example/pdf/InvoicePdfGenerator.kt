@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -27,7 +28,8 @@ import kotlin.math.max
 
 /**
  * Generates crisp, RTL-accurate vector PDF invoices in A4 or A5 dimensions
- * applying all editable InvoiceTemplate settings.
+ * applying all editable InvoiceTemplate settings, optional USD visibility,
+ * vector contact/social icons, and strikethrough OFF discount layout.
  */
 object InvoicePdfGenerator {
 
@@ -75,7 +77,9 @@ object InvoicePdfGenerator {
         val accent: Int,
         val onAccent: Int,
         val tableHeaderBg: Int,
-        val tableHeaderText: Int
+        val tableHeaderText: Int,
+        val discountBadgeBg: Int,
+        val discountBadgeText: Int
     )
 
     private fun buildPalette(template: InvoiceTemplate): PdfPalette {
@@ -92,7 +96,9 @@ object InvoicePdfGenerator {
                 accent = oledAccent,
                 onAccent = Color.BLACK,
                 tableHeaderBg = 0xFF1E1A00.toInt(),
-                tableHeaderText = oledAccent
+                tableHeaderText = oledAccent,
+                discountBadgeBg = 0xFFDC2626.toInt(),
+                discountBadgeText = Color.WHITE
             )
         } else {
             val isVeryDarkAccent = Color.red(accent) + Color.green(accent) + Color.blue(accent) < 260
@@ -108,9 +114,196 @@ object InvoicePdfGenerator {
                 accent = accent,
                 onAccent = onAccent,
                 tableHeaderBg = if (isVeryDarkAccent) accent else 0xFF141416.toInt(),
-                tableHeaderText = if (isVeryDarkAccent) Color.WHITE else 0xFFFFD600.toInt()
+                tableHeaderText = if (isVeryDarkAccent) Color.WHITE else 0xFFFFD600.toInt(),
+                discountBadgeBg = 0xFFDC2626.toInt(),
+                discountBadgeText = Color.WHITE
             )
         }
+    }
+
+    private fun normalizeHandle(raw: String): String {
+        val clean = raw.trim().removePrefix("@")
+        return if (clean.isBlank()) "" else "@$clean"
+    }
+
+    // ===== Crisp Vector Brand & Contact Icons =====
+    private fun drawPhoneIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, fill: Paint, stroke: Paint, bgColor: Int) {
+        fill.color = 0xFF2E7D32.toInt()
+        canvas.drawCircle(cx, cy, r, fill)
+        stroke.color = Color.WHITE
+        stroke.strokeWidth = r * 0.22f
+        stroke.strokeCap = Paint.Cap.ROUND
+        val path = Path().apply {
+            moveTo(cx - r * 0.35f, cy - r * 0.28f)
+            quadTo(cx - r * 0.08f, cy + r * 0.32f, cx + r * 0.36f, cy + r * 0.28f)
+        }
+        canvas.drawPath(path, stroke)
+        fill.color = Color.WHITE
+        canvas.drawCircle(cx - r * 0.34f, cy - r * 0.28f, r * 0.14f, fill)
+        canvas.drawCircle(cx + r * 0.36f, cy + r * 0.27f, r * 0.14f, fill)
+    }
+
+    private fun drawSmsIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, fill: Paint) {
+        fill.color = 0xFF2563EB.toInt()
+        canvas.drawCircle(cx, cy, r, fill)
+        fill.color = Color.WHITE
+        val bubble = RectF(cx - r * 0.52f, cy - r * 0.38f, cx + r * 0.52f, cy + r * 0.24f)
+        canvas.drawRoundRect(bubble, r * 0.2f, r * 0.2f, fill)
+        val tail = Path().apply {
+            moveTo(cx - r * 0.22f, cy + r * 0.20f)
+            lineTo(cx - r * 0.35f, cy + r * 0.48f)
+            lineTo(cx + r * 0.02f, cy + r * 0.20f)
+            close()
+        }
+        canvas.drawPath(tail, fill)
+        fill.color = 0xFF2563EB.toInt()
+        val dotY = bubble.centerY()
+        val dotR = r * 0.09f
+        canvas.drawCircle(cx - r * 0.25f, dotY, dotR, fill)
+        canvas.drawCircle(cx, dotY, dotR, fill)
+        canvas.drawCircle(cx + r * 0.25f, dotY, dotR, fill)
+    }
+
+    private fun drawWhatsappIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, fill: Paint, stroke: Paint) {
+        fill.color = 0xFF25D366.toInt()
+        canvas.drawCircle(cx, cy, r, fill)
+        stroke.color = Color.WHITE
+        stroke.strokeWidth = r * 0.17f
+        canvas.drawCircle(cx, cy - r * 0.02f, r * 0.52f, stroke)
+        val tail = Path().apply {
+            moveTo(cx - r * 0.38f, cy + r * 0.30f)
+            lineTo(cx - r * 0.52f, cy + r * 0.56f)
+            lineTo(cx - r * 0.18f, cy + r * 0.44f)
+            close()
+        }
+        fill.color = Color.WHITE
+        canvas.drawPath(tail, fill)
+        stroke.strokeWidth = r * 0.16f
+        stroke.strokeCap = Paint.Cap.ROUND
+        val phonePath = Path().apply {
+            moveTo(cx - r * 0.22f, cy - r * 0.20f)
+            quadTo(cx - r * 0.02f, cy + r * 0.18f, cx + r * 0.24f, cy + r * 0.15f)
+        }
+        canvas.drawPath(phonePath, stroke)
+    }
+
+    private fun drawTelegramIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, fill: Paint) {
+        fill.color = 0xFF229ED9.toInt()
+        canvas.drawCircle(cx, cy, r, fill)
+        fill.color = Color.WHITE
+        val plane = Path().apply {
+            moveTo(cx - r * 0.52f, cy + r * 0.02f)
+            lineTo(cx + r * 0.48f, cy - r * 0.38f)
+            lineTo(cx + r * 0.26f, cy + r * 0.46f)
+            lineTo(cx - r * 0.06f, cy + r * 0.20f)
+            lineTo(cx - r * 0.16f, cy + r * 0.38f)
+            lineTo(cx - r * 0.20f, cy + r * 0.12f)
+            close()
+        }
+        canvas.drawPath(plane, fill)
+    }
+
+    private fun drawInstagramIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, fill: Paint, stroke: Paint) {
+        fill.color = 0xFFE1306C.toInt()
+        val outer = RectF(cx - r, cy - r, cx + r, cy + r)
+        canvas.drawRoundRect(outer, r * 0.45f, r * 0.45f, fill)
+        stroke.color = Color.WHITE
+        stroke.strokeWidth = r * 0.15f
+        val inner = RectF(cx - r * 0.62f, cy - r * 0.62f, cx + r * 0.62f, cy + r * 0.62f)
+        canvas.drawRoundRect(inner, r * 0.3f, r * 0.3f, stroke)
+        canvas.drawCircle(cx, cy, r * 0.27f, stroke)
+        fill.color = Color.WHITE
+        canvas.drawCircle(cx + r * 0.34f, cy - r * 0.34f, r * 0.09f, fill)
+    }
+
+    private fun hasAnyChannelIcon(template: InvoiceTemplate): Boolean =
+        template.showPhoneIcon || template.showSmsIcon || template.showWhatsappIcon || template.showTelegramIcon
+
+    private fun drawContactRow(
+        canvas: Canvas,
+        template: InvoiceTemplate,
+        useFa: Boolean,
+        xLeft: Float,
+        yTop: Float,
+        maxWidth: Float,
+        textPaint: TextPaint,
+        fillPaint: Paint,
+        strokePaint: Paint,
+        centered: Boolean
+    ): Float {
+        val showPhone = template.showBusinessPhone && template.businessPhone.isNotBlank()
+        val igHandle = if (template.showInstagram) normalizeHandle(template.instagramHandle) else ""
+        if (!showPhone && igHandle.isBlank()) return 0f
+
+        var curY = yTop
+        val iconRadius = textPaint.textSize * 0.56f
+        val iconGap = iconRadius * 2f + 3f
+
+        if (showPhone) {
+            val phoneStr = Formatters.formatDigits(template.businessPhone, useFa)
+            val phoneTextW = textPaint.measureText(phoneStr)
+            val iconsCount = listOf(
+                template.showPhoneIcon,
+                template.showSmsIcon,
+                template.showWhatsappIcon,
+                template.showTelegramIcon
+            ).count { it }
+            val iconsTotalW = if (iconsCount > 0) iconsCount * iconGap + 3f else 0f
+            val rowW = phoneTextW + iconsTotalW
+            val rowRightX = if (centered) {
+                xLeft + (maxWidth + rowW) / 2f
+            } else {
+                xLeft + maxWidth
+            }
+            val rowH = max(textPaint.textSize * 1.35f, iconRadius * 2.2f)
+            val cy = curY + rowH / 2f
+
+            // Draw enabled icons from right edge leftward
+            var iconCx = rowRightX - iconRadius
+            if (template.showPhoneIcon) {
+                drawPhoneIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint, Color.WHITE)
+                iconCx -= iconGap
+            }
+            if (template.showSmsIcon) {
+                drawSmsIcon(canvas, iconCx, cy, iconRadius, fillPaint)
+                iconCx -= iconGap
+            }
+            if (template.showWhatsappIcon) {
+                drawWhatsappIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint)
+                iconCx -= iconGap
+            }
+            if (template.showTelegramIcon) {
+                drawTelegramIcon(canvas, iconCx, cy, iconRadius, fillPaint)
+                iconCx -= iconGap
+            }
+
+            val textRight = rowRightX - iconsTotalW
+            val textLeftPos = (textRight - phoneTextW).coerceAtLeast(xLeft)
+            canvas.drawText(phoneStr, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
+            curY += rowH + 2f
+        }
+
+        if (igHandle.isNotBlank()) {
+            val igTextW = textPaint.measureText(igHandle)
+            val iconW = iconRadius * 2f + 4f
+            val totalW = igTextW + iconW
+            val rowRightX = if (centered) {
+                xLeft + (maxWidth + totalW) / 2f
+            } else {
+                xLeft + maxWidth
+            }
+            val rowH = max(textPaint.textSize * 1.35f, iconRadius * 2.2f)
+            val cy = curY + rowH / 2f
+
+            val igCx = rowRightX - iconRadius
+            drawInstagramIcon(canvas, igCx, cy, iconRadius, fillPaint, strokePaint)
+
+            val textLeftPos = (rowRightX - iconW - igTextW).coerceAtLeast(xLeft)
+            canvas.drawText(igHandle, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
+            curY += rowH + 2f
+        }
+
+        return curY - yTop
     }
 
     private fun renderPages(
@@ -169,8 +362,7 @@ object InvoicePdfGenerator {
             return layout.height.toFloat()
         }
 
-        // Compute table column widths (right to left visually in RTL layout)
-        // Columns: [idx] [title+desc] [qty] [usdUnit?] [tomanUnit] [lineTotal]
+        // Table columns (right to left visually in RTL)
         val colIdxW = contentW * 0.06f
         val colQtyW = contentW * 0.10f
         val colUsdW = if (template.showUsdPrices) contentW * 0.13f else 0f
@@ -178,7 +370,6 @@ object InvoicePdfGenerator {
         val colTotalW = contentW * 0.21f
         val colTitleW = contentW - colIdxW - colQtyW - colUsdW - colUnitW - colTotalW
 
-        // Column X bounds (left coordinate of each column, arranged right-to-left)
         val idxRight = margin + contentW
         val idxLeft = idxRight - colIdxW
         val titleRight = idxLeft
@@ -189,7 +380,6 @@ object InvoicePdfGenerator {
         val usdLeft = usdRight - colUsdW
         val unitRight = usdLeft
         val unitLeft = unitRight - colUnitW
-        val totalRight = unitLeft
         val totalLeft = margin
 
         val bottomLimit = pageH - margin - (if (isA5) 16f else 22f)
@@ -201,7 +391,6 @@ object InvoicePdfGenerator {
         fun startPageBackground(c: Canvas) {
             fillPaint.color = palette.bg
             c.drawRect(0f, 0f, pageW, pageH, fillPaint)
-            // Subtle top accent strip on OLED or modern style
             if (template.headerStyle == HeaderStyle.MODERN) {
                 fillPaint.color = palette.accent
                 c.drawRect(0f, 0f, pageW, if (isA5) 5f else 7f, fillPaint)
@@ -210,11 +399,7 @@ object InvoicePdfGenerator {
 
         fun drawFooterPageNumber(c: Canvas, pNum: Int) {
             val footerPaint = makeTextPaint(7.5f, palette.textSecondary)
-            val label = if (template.footerNote.isNotBlank()) {
-                "صفحه ${Formatters.formatNumber(pNum, useFa)}  |  ${paperSize.label}"
-            } else {
-                "صفحه ${Formatters.formatNumber(pNum, useFa)}"
-            }
+            val label = "صفحه ${Formatters.formatNumber(pNum, useFa)}  |  ${paperSize.label}"
             drawRtlText(c, label, margin, pageH - margin - 12f, contentW, footerPaint, Layout.Alignment.ALIGN_CENTER, maxLines = 1)
         }
 
@@ -222,10 +407,13 @@ object InvoicePdfGenerator {
         var cursorY = margin + (if (template.headerStyle == HeaderStyle.MODERN) 4f else 0f)
 
         // ===== HEADER =====
-        val titlePaint = makeTextPaint(17f, palette.textPrimary, bold = true)
-        val subPaint = makeTextPaint(9.5f, palette.textSecondary)
-        val metaLabelPaint = makeTextPaint(8.5f, palette.textSecondary)
-        val metaValuePaint = makeTextPaint(9.5f, palette.textPrimary, bold = true)
+        val titlePaint = makeTextPaint(16.5f, palette.textPrimary, bold = true)
+        val subPaint = makeTextPaint(9.2f, palette.textSecondary)
+        val metaLabelPaint = makeTextPaint(8.4f, palette.textSecondary)
+        val metaValuePaint = makeTextPaint(9.2f, palette.textPrimary, bold = true)
+        val contactPaint = makeTextPaint(8.6f, palette.textPrimary)
+
+        val showTitle = template.showBusinessName && template.businessName.isNotBlank()
 
         when (template.headerStyle) {
             HeaderStyle.MODERN -> {
@@ -271,22 +459,24 @@ object InvoicePdfGenerator {
                 val infoLeft = badgeRect.right + 12f
                 val infoW = contentW - badgeW - 12f
                 var infoY = cursorY + 2f
-                infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, maxLines = 2) + 3f
-                if (template.businessSubtitle.isNotBlank()) {
-                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, maxLines = 1) + 2f
+                if (showTitle) {
+                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, maxLines = 2) + 3f
                 }
-                val contactLine = buildString {
-                    if (template.businessPhone.isNotBlank()) append("تلفن: ${Formatters.formatDigits(template.businessPhone, useFa)}")
-                    if (template.economicCode.isNotBlank()) {
-                        if (isNotEmpty()) append("   |   ")
-                        append("شناسه: ${Formatters.formatDigits(template.economicCode, useFa)}")
+                if (template.businessSubtitle.isNotBlank()) {
+                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, maxLines = 1) + 3f
+                }
+                infoY += drawContactRow(
+                    canvas, template, useFa, infoLeft, infoY, infoW, contactPaint, fillPaint, strokePaint, centered = false
+                )
+                val extraLine = buildString {
+                    if (template.economicCode.isNotBlank()) append("شناسه: ${Formatters.formatDigits(template.economicCode, useFa)}")
+                    if (template.businessAddress.isNotBlank()) {
+                        if (isNotEmpty()) append("  •  ")
+                        append(template.businessAddress)
                     }
                 }
-                if (contactLine.isNotBlank()) {
-                    infoY += drawRtlText(canvas, contactLine, infoLeft, infoY, infoW, metaLabelPaint, maxLines = 1) + 2f
-                }
-                if (template.businessAddress.isNotBlank()) {
-                    infoY += drawRtlText(canvas, template.businessAddress, infoLeft, infoY, infoW, metaLabelPaint, maxLines = 1) + 2f
+                if (extraLine.isNotBlank()) {
+                    infoY += drawRtlText(canvas, extraLine, infoLeft, infoY, infoW, metaLabelPaint, maxLines = 1) + 2f
                 }
                 cursorY = max(badgeRect.bottom, infoY) + (if (isA5) 10f else 14f)
             }
@@ -294,12 +484,16 @@ object InvoicePdfGenerator {
             HeaderStyle.CLASSIC -> {
                 val boxStart = cursorY
                 var y = cursorY + 10f
-                y += drawRtlText(canvas, template.businessName, margin + 12f, y, contentW - 24f, titlePaint, Layout.Alignment.ALIGN_CENTER, 2) + 3f
+                if (showTitle) {
+                    y += drawRtlText(canvas, template.businessName, margin + 12f, y, contentW - 24f, titlePaint, Layout.Alignment.ALIGN_CENTER, 2) + 3f
+                }
                 if (template.businessSubtitle.isNotBlank()) {
                     y += drawRtlText(canvas, template.businessSubtitle, margin + 12f, y, contentW - 24f, subPaint, Layout.Alignment.ALIGN_CENTER, 1) + 4f
                 }
+                y += drawContactRow(
+                    canvas, template, useFa, margin + 12f, y, contentW - 24f, contactPaint, fillPaint, strokePaint, centered = true
+                )
                 val meta = listOfNotNull(
-                    template.businessPhone.takeIf { it.isNotBlank() }?.let { "تلفن: ${Formatters.formatDigits(it, useFa)}" },
                     template.businessAddress.takeIf { it.isNotBlank() },
                     template.economicCode.takeIf { it.isNotBlank() }?.let { "شناسه: ${Formatters.formatDigits(it, useFa)}" }
                 ).joinToString("  •  ")
@@ -321,7 +515,9 @@ object InvoicePdfGenerator {
 
             HeaderStyle.MINIMAL -> {
                 var y = cursorY
-                y += drawRtlText(canvas, template.businessName, margin + contentW * 0.35f, y, contentW * 0.65f, titlePaint, maxLines = 1)
+                if (showTitle) {
+                    y += drawRtlText(canvas, template.businessName, margin + contentW * 0.35f, y, contentW * 0.65f, titlePaint, maxLines = 1)
+                }
                 drawRtlText(
                     canvas,
                     "شماره ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}  •  ${Formatters.formatDigits(invoice.jalaliDate, useFa)}",
@@ -334,15 +530,18 @@ object InvoicePdfGenerator {
                 )
                 y += 4f
                 if (template.businessSubtitle.isNotBlank()) {
-                    y += drawRtlText(canvas, template.businessSubtitle, margin, y, contentW, subPaint, maxLines = 1) + 6f
+                    y += drawRtlText(canvas, template.businessSubtitle, margin, y, contentW, subPaint, maxLines = 1) + 3f
                 }
+                y += drawContactRow(
+                    canvas, template, useFa, margin, y, contentW, contactPaint, fillPaint, strokePaint, centered = false
+                ) + 4f
                 fillPaint.color = palette.accent
                 canvas.drawRect(margin, y, margin + contentW, y + 2f, fillPaint)
                 cursorY = y + (if (isA5) 10f else 14f)
             }
         }
 
-        // ===== CUSTOMER & RATE INFO STRIP =====
+        // ===== CUSTOMER & OPTIONAL USD RATE STRIP =====
         val cardTop = cursorY
         val customerBoxPad = if (isA5) 7f else 10f
         val rateColW = if (template.showUsdRate) contentW * 0.34f else 0f
@@ -361,7 +560,6 @@ object InvoicePdfGenerator {
             }
         }
 
-        // Measure dynamic height
         val estCardH = if (isA5) 42f else 52f
         val cardRect = RectF(margin, cardTop, margin + contentW, cardTop + estCardH)
         fillPaint.color = palette.cardBg
@@ -410,7 +608,7 @@ object InvoicePdfGenerator {
 
         cursorY = cardRect.bottom + (if (isA5) 10f else 14f)
 
-        // ===== TABLE HEADER FUNCTION =====
+        // ===== TABLE HEADER =====
         val tableHeaderH = if (isA5) 22f else 28f
         val thPaint = makeTextPaint(8.5f, palette.tableHeaderText, bold = true)
 
@@ -521,8 +719,8 @@ object InvoicePdfGenerator {
 
         cursorY += if (isA5) 12f else 18f
 
-        // Check space for totals + footer + signatures
-        val neededBottomH = (if (template.showSignatureBox) (if (isA5) 120f else 155f) else (if (isA5) 85f else 110f))
+        val hasDiscount = template.showDiscountAndTax && invoice.discountAmountToman > 0L
+        val neededBottomH = (if (template.showSignatureBox) (if (isA5) 136f else 175f) else (if (isA5) 95f else 125f))
         if (cursorY + neededBottomH > bottomLimit) {
             drawFooterPageNumber(canvas, pageNum)
             pdf.finishPage(page)
@@ -533,43 +731,43 @@ object InvoicePdfGenerator {
             cursorY = margin + 8f
         }
 
-        // ===== SUMMARY TOTALS BOX + NOTES =====
-        val totalsW = contentW * (if (isA5) 0.52f else 0.44f)
+        // ===== SUMMARY TOTALS BOX + STRIKETHROUGH OFF BADGE =====
+        val totalsW = contentW * (if (isA5) 0.54f else 0.46f)
         val notesW = contentW - totalsW - 14f
         val totalsLeft = margin
         val notesLeft = margin + totalsW + 14f
 
-        val rowSummaryLabel = makeTextPaint(8.8f, palette.textSecondary)
-        val rowSummaryValue = makeTextPaint(9.2f, palette.textPrimary, bold = true)
-        val grandLabelPaint = makeTextPaint(10f, palette.onAccent, bold = true)
-        val grandValuePaint = makeTextPaint(11.5f, palette.onAccent, bold = true)
+        val rowSummaryLabel = makeTextPaint(8.6f, palette.textSecondary)
+        val rowSummaryValue = makeTextPaint(9.0f, palette.textPrimary, bold = true)
+        val grandLabelPaint = makeTextPaint(9.5f, palette.onAccent, bold = true)
+        val grandValuePaint = makeTextPaint(12f, palette.onAccent, bold = true)
 
-        var sy = cursorY
-        val sumRectTop = sy
-        val sumRowH = if (isA5) 18f else 22f
+        val effDiscountPct = if (invoice.subtotalToman > 0L && invoice.discountAmountToman > 0L) {
+            (invoice.discountAmountToman.toDouble() * 100.0) / invoice.subtotalToman.toDouble()
+        } else invoice.discountPercent
 
         val summaryRows = buildList {
             add("جمع کل اقلام" to Formatters.formatToman(invoice.subtotalToman, useFa, withUnit = true))
-            if (template.showDiscountAndTax && invoice.discountAmountToman > 0L) {
-                val discLabel = if (invoice.discountPercent > 0.0) {
-                    "تخفیف (${Formatters.formatPercent(invoice.discountPercent, useFa)})"
-                } else "تخفیف"
-                add(discLabel to "-${Formatters.formatToman(invoice.discountAmountToman, useFa, withUnit = true)}")
+            if (hasDiscount) {
+                add("مبلغ تخفیف" to "-${Formatters.formatToman(invoice.discountAmountToman, useFa, withUnit = true)}")
             }
             if (template.showDiscountAndTax && invoice.taxAmountToman > 0L) {
                 add("مالیات (${Formatters.formatPercent(invoice.taxPercent, useFa)})" to Formatters.formatToman(invoice.taxAmountToman, useFa, withUnit = true))
             }
         }
 
-        val totalStripH = if (isA5) 26f else 32f
+        val sumRectTop = cursorY
+        val sumRowH = if (isA5) 18f else 22f
+        val totalStripH = if (hasDiscount) (if (isA5) 44f else 54f) else (if (isA5) 28f else 34f)
         val totalBoxH = summaryRows.size * sumRowH + totalStripH + 8f
+
         fillPaint.color = palette.cardBg
         canvas.drawRoundRect(RectF(totalsLeft, sumRectTop, totalsLeft + totalsW, sumRectTop + totalBoxH), 8f, 8f, fillPaint)
         strokePaint.color = palette.border
         strokePaint.strokeWidth = 0.7f
         canvas.drawRoundRect(RectF(totalsLeft, sumRectTop, totalsLeft + totalsW, sumRectTop + totalBoxH), 8f, 8f, strokePaint)
 
-        sy += 6f
+        var sy = sumRectTop + 6f
         summaryRows.forEach { (label, value) ->
             drawRtlText(canvas, label, totalsLeft + totalsW * 0.45f, sy + 2f, totalsW * 0.50f, rowSummaryLabel, Layout.Alignment.ALIGN_NORMAL, 1)
             drawRtlText(canvas, value, totalsLeft + 8f, sy + 2f, totalsW * 0.48f, rowSummaryValue, Layout.Alignment.ALIGN_OPPOSITE, 1)
@@ -579,18 +777,66 @@ object InvoicePdfGenerator {
         val grandRect = RectF(totalsLeft, sumRectTop + totalBoxH - totalStripH, totalsLeft + totalsW, sumRectTop + totalBoxH)
         fillPaint.color = palette.accent
         canvas.drawRoundRect(grandRect, 8f, 8f, fillPaint)
-        val gy = grandRect.top + (totalStripH - grandValuePaint.textSize) / 2f - 1f
-        drawRtlText(canvas, "قابل پرداخت", totalsLeft + totalsW * 0.58f, gy + 1f, totalsW * 0.36f, grandLabelPaint, Layout.Alignment.ALIGN_NORMAL, 1)
-        drawRtlText(
-            canvas,
-            Formatters.formatToman(invoice.totalToman, useFa, withUnit = true),
-            totalsLeft + 8f,
-            gy,
-            totalsW * 0.58f,
-            grandValuePaint,
-            Layout.Alignment.ALIGN_OPPOSITE,
-            1
-        )
+
+        if (hasDiscount) {
+            // Top line inside final block: strikethrough original total + "XX% OFF" badge
+            val strikeText = Formatters.formatToman(invoice.subtotalToman, useFa, withUnit = true)
+            val strikePaint = makeTextPaint(8.8f, palette.onAccent, bold = false).apply {
+                alpha = 185
+            }
+            val offText = Formatters.formatOffBadge(effDiscountPct)
+            val offPaint = makeTextPaint(7.8f, palette.discountBadgeText, bold = true)
+
+            val strikeW = strikePaint.measureText(strikeText)
+            val offTextW = offPaint.measureText(offText)
+            val badgePadH = if (isA5) 5f else 7f
+            val badgeH = if (isA5) 13f else 16f
+            val badgeW = offTextW + badgePadH * 2f
+
+            val topRowY = grandRect.top + (if (isA5) 7f else 9f)
+            val badgeLeft = grandRect.left + 8f
+            val badgeRect = RectF(badgeLeft, topRowY, badgeLeft + badgeW, topRowY + badgeH)
+            fillPaint.color = palette.discountBadgeBg
+            canvas.drawRoundRect(badgeRect, 4f, 4f, fillPaint)
+            canvas.drawText(offText, badgeLeft + badgePadH, badgeRect.centerY() + offPaint.textSize * 0.34f, offPaint)
+
+            val strikeX = badgeRect.right + 7f
+            val strikeBaseline = badgeRect.centerY() + strikePaint.textSize * 0.34f
+            canvas.drawText(strikeText, strikeX, strikeBaseline, strikePaint)
+
+            // Crisp diagonal/horizontal strike line across original price
+            strokePaint.color = palette.discountBadgeBg
+            strokePaint.strokeWidth = if (isA5) 1.0f else 1.3f
+            val lineY = strikeBaseline - strikePaint.textSize * 0.32f
+            canvas.drawLine(strikeX - 2f, lineY, strikeX + strikeW + 2f, lineY, strokePaint)
+
+            // Bottom line inside final block: new payable price!
+            val newY = badgeRect.bottom + (if (isA5) 5f else 7f)
+            drawRtlText(canvas, "قابل پرداخت", grandRect.left + totalsW * 0.58f, newY + 2f, totalsW * 0.36f, grandLabelPaint, Layout.Alignment.ALIGN_NORMAL, 1)
+            drawRtlText(
+                canvas,
+                Formatters.formatToman(invoice.totalToman, useFa, withUnit = true),
+                grandRect.left + 8f,
+                newY,
+                totalsW * 0.58f,
+                grandValuePaint,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                1
+            )
+        } else {
+            val gy = grandRect.top + (totalStripH - grandValuePaint.textSize) / 2f - 1f
+            drawRtlText(canvas, "قابل پرداخت", grandRect.left + totalsW * 0.58f, gy + 1f, totalsW * 0.36f, grandLabelPaint, Layout.Alignment.ALIGN_NORMAL, 1)
+            drawRtlText(
+                canvas,
+                Formatters.formatToman(invoice.totalToman, useFa, withUnit = true),
+                grandRect.left + 8f,
+                gy,
+                totalsW * 0.58f,
+                grandValuePaint,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                1
+            )
+        }
 
         // Notes / Terms block on the right
         var ny = cursorY + 2f

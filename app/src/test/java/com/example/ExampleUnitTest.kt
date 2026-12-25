@@ -69,4 +69,21 @@ class ExampleUnitTest {
         assertNotNull(quote)
         assertEquals(84_050L, quote?.rateToman)
     }
+
+    @Test
+    fun ceilToNoLoss50_roundsUpCorrectly() {
+        assertEquals(150L, Formatters.ceilToNoLoss50(110L))
+        assertEquals(200L, Formatters.ceilToNoLoss50(160L))
+        assertEquals(150L, Formatters.ceilToNoLoss50(150L))
+        assertEquals(150_000L, Formatters.ceilToNoLoss50(110_000L))
+        assertEquals(200_000L, Formatters.ceilToNoLoss50(160_000L))
+        assertEquals(0L, Formatters.ceilToNoLoss50(0L))
+    }
+
+    @Test
+    fun formatOffBadge_formatsCleanPercent() {
+        assertEquals("14% OFF", Formatters.formatOffBadge(14.0))
+        assertEquals("20% OFF", Formatters.formatOffBadge(20.02))
+        assertEquals("12.5% OFF", Formatters.formatOffBadge(12.5))
+    }
 }

@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,16 +31,12 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,6 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,19 +63,23 @@ import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.ui.components.EmptyInvoiceArtwork
 import com.example.ui.components.OledCard
+import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
-import com.example.ui.theme.CarbonSurface
+import com.example.ui.components.skeuoRaisedSurface
+import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.OnYellowText
+import com.example.ui.theme.RimHighlight
 import com.example.ui.theme.SignalYellow
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.YellowTintContainer
+import com.example.ui.theme.YellowBevelBottom
+import com.example.ui.theme.YellowBevelTop
+import com.example.ui.theme.YellowEdgeLip
+import com.example.ui.theme.YellowRimSpecular
 import com.example.util.Formatters
 
 @Composable
@@ -86,6 +93,7 @@ fun ServicesScreen(
     modifier: Modifier = Modifier
 ) {
     val useFa = template.usePersianDigits
+    val haptic = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("همه") }
     var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
@@ -110,29 +118,52 @@ fun ServicesScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = OledBlack,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingService = null
-                    showEditor = true
-                },
-                containerColor = SignalYellow,
-                contentColor = OnYellowText,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.testTag("add_service_fab")
+            // 3D Physical Matte Yellow Floating Key
+            val fabInteraction = remember { MutableInteractionSource() }
+            val fabPressed by fabInteraction.collectIsPressedAsState()
+            val fabOffset by animateDpAsState(
+                targetValue = if (fabPressed) 2.5.dp else 0.dp,
+                animationSpec = spring(stiffness = 900f),
+                label = "fab_press"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(y = fabOffset)
+                    .skeuoRaisedSurface(
+                        cornerRadius = 16.dp,
+                        topColor = if (fabPressed) YellowBevelBottom else YellowBevelTop,
+                        bottomColor = YellowBevelBottom,
+                        rimColor = YellowRimSpecular.copy(alpha = 0.72f),
+                        sideBorderColor = YellowEdgeLip,
+                        elevationDp = if (fabPressed) 2.dp else 6.dp,
+                        bottomLipDp = if (fabPressed) 1.dp else 3.dp
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(
+                        interactionSource = fabInteraction,
+                        indication = null
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        editingService = null
+                        showEditor = true
+                    }
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .testTag("add_service_fab")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "افزودن خدمت جدید"
+                        contentDescription = "افزودن خدمت جدید",
+                        tint = OnYellowText
                     )
                     Text(
                         text = "خدمت جدید",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        color = OnYellowText,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -143,7 +174,6 @@ fun ServicesScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,7 +186,9 @@ fun ServicesScreen(
                 ) {
                     Text(
                         text = "مدیریت خدمات دلاری",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 4f)
+                        ),
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -165,13 +197,12 @@ fun ServicesScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = SignalYellow,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(YellowTintContainer)
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .skeuoRecessedWell(cornerRadius = 8.dp)
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = query,
@@ -205,33 +236,39 @@ fun ServicesScreen(
 
                 if (categories.size > 1) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(categories) { cat ->
                             val isSelected = selectedCategory == cat
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { selectedCategory = cat },
-                                label = {
-                                    Text(
-                                        text = cat,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = GraphiteSurface,
-                                    labelColor = TextSecondary,
-                                    selectedContainerColor = SignalYellow,
-                                    selectedLabelColor = OnYellowText
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isSelected,
-                                    borderColor = HairlineBorder,
-                                    selectedBorderColor = SignalYellow
+                            Box(
+                                modifier = Modifier
+                                    .let {
+                                        if (isSelected) {
+                                            it.skeuoRaisedSurface(
+                                                cornerRadius = 11.dp,
+                                                topColor = YellowBevelTop,
+                                                bottomColor = YellowBevelBottom,
+                                                rimColor = YellowRimSpecular.copy(alpha = 0.7f),
+                                                elevationDp = 2.dp,
+                                                bottomLipDp = 1.5.dp
+                                            )
+                                        } else {
+                                            it.skeuoRecessedWell(cornerRadius = 11.dp)
+                                        }
+                                    }
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedCategory = cat
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) OnYellowText else TextSecondary,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -271,8 +308,9 @@ fun ServicesScreen(
                         )
                         OledCard(
                             cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            backgroundColor = CarbonSurface
+                            elevationDp = 3.dp,
+                            bottomLipDp = 1.5.dp,
+                            contentPadding = PaddingValues(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -303,8 +341,7 @@ fun ServicesScreen(
                                                 color = TextTertiary,
                                                 maxLines = 1,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(ElevatedSurface)
+                                                    .skeuoRecessedWell(cornerRadius = 5.dp)
                                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                         }
@@ -320,8 +357,14 @@ fun ServicesScreen(
                                             color = OnYellowText,
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(SignalYellow)
+                                                .skeuoRaisedSurface(
+                                                    cornerRadius = 5.dp,
+                                                    topColor = YellowBevelTop,
+                                                    bottomColor = YellowBevelBottom,
+                                                    rimColor = YellowRimSpecular.copy(alpha = 0.6f),
+                                                    elevationDp = 1.dp,
+                                                    bottomLipDp = 1.dp
+                                                )
                                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                         Text(
@@ -335,48 +378,49 @@ fun ServicesScreen(
                                     }
                                 }
 
-                                IconButton(
+                                SkeuoSquareActionKey(
                                     onClick = { onAddServiceToCart(service) },
-                                    modifier = Modifier.testTag("add_service_to_cart_${service.id}")
+                                    contentDescription = "افزودن به فاکتور",
+                                    isPrimaryYellow = true,
+                                    sizeDp = 28.dp,
+                                    testTag = "add_service_to_cart_${service.id}"
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(YellowTintContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = "افزودن به فاکتور",
-                                            tint = SignalYellow,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "افزودن به فاکتور",
+                                        tint = OnYellowText,
+                                        modifier = Modifier.size(17.dp)
+                                    )
                                 }
-                                IconButton(
+                                SkeuoSquareActionKey(
                                     onClick = {
                                         editingService = service
                                         showEditor = true
                                     },
-                                    modifier = Modifier.testTag("edit_service_${service.id}")
+                                    contentDescription = "ویرایش خدمت",
+                                    isPrimaryYellow = false,
+                                    sizeDp = 28.dp,
+                                    testTag = "edit_service_${service.id}"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = "ویرایش خدمت",
                                         tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
-                                IconButton(
+                                SkeuoSquareActionKey(
                                     onClick = { pendingDelete = service },
-                                    modifier = Modifier.testTag("delete_service_${service.id}")
+                                    contentDescription = "حذف خدمت",
+                                    isPrimaryYellow = false,
+                                    sizeDp = 28.dp,
+                                    testTag = "delete_service_${service.id}"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "حذف خدمت",
                                         tint = DangerRed,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
                             }
@@ -413,6 +457,7 @@ fun ServicesScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDeleteService(target)
                     pendingDelete = null
                 }) {
@@ -438,6 +483,7 @@ private fun ServiceEditorBottomSheet(
     onSave: (ServiceEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var usdText by remember {
         mutableStateOf(
@@ -515,15 +561,19 @@ private fun ServiceEditorBottomSheet(
                 )
             }
 
-            // Live Toman Preview Pill
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = YellowTintContainer,
-                border = BorderStroke(1.dp, SignalYellow.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .skeuoRecessedWell(
+                        cornerRadius = 12.dp,
+                        topColor = Color(0xFF0A0901),
+                        bottomColor = Color(0xFF171403),
+                        focusedRingColor = SignalYellow.copy(alpha = 0.4f)
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -541,20 +591,37 @@ private fun ServiceEditorBottomSheet(
                 }
             }
 
-            // Unit quick chips
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(unitPresets) { preset ->
-                    Surface(
-                        onClick = { unit = preset },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (unit == preset) SignalYellow else ElevatedSurface
+                    val selected = unit == preset
+                    Box(
+                        modifier = Modifier
+                            .let {
+                                if (selected) {
+                                    it.skeuoRaisedSurface(
+                                        cornerRadius = 8.dp,
+                                        topColor = YellowBevelTop,
+                                        bottomColor = YellowBevelBottom,
+                                        rimColor = YellowRimSpecular.copy(alpha = 0.6f),
+                                        elevationDp = 1.dp,
+                                        bottomLipDp = 1.dp
+                                    )
+                                } else {
+                                    it.skeuoRecessedWell(cornerRadius = 8.dp)
+                                }
+                            }
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                unit = preset
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = preset,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (unit == preset) OnYellowText else TextSecondary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            color = if (selected) OnYellowText else TextSecondary,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -572,17 +639,34 @@ private fun ServiceEditorBottomSheet(
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(categoryPresets) { preset ->
-                    Surface(
-                        onClick = { category = preset },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (category == preset) Color(0xFF332B00) else ElevatedSurface,
-                        border = BorderStroke(1.dp, if (category == preset) SignalYellow else HairlineBorder)
+                    val selected = category == preset
+                    Box(
+                        modifier = Modifier
+                            .let {
+                                if (selected) {
+                                    it.skeuoRaisedSurface(
+                                        cornerRadius = 8.dp,
+                                        topColor = Color(0xFF2D2605),
+                                        bottomColor = Color(0xFF1A1602),
+                                        rimColor = SignalYellow.copy(alpha = 0.55f),
+                                        elevationDp = 1.dp,
+                                        bottomLipDp = 1.dp
+                                    )
+                                } else {
+                                    it.skeuoRecessedWell(cornerRadius = 8.dp)
+                                }
+                            }
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                category = preset
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = preset,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (category == preset) SignalYellow else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            color = if (selected) SignalYellow else TextSecondary
                         )
                     }
                 }
@@ -602,6 +686,7 @@ private fun ServiceEditorBottomSheet(
                 text = if (initial == null) "ذخیره خدمت" else "ثبت تغییرات",
                 enabled = name.isNotBlank() && usdVal > 0.0,
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSave(
                         ServiceEntity(
                             id = initial?.id ?: 0L,

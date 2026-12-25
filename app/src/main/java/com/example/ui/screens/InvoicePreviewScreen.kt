@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
@@ -49,7 +51,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,10 +62,18 @@ import com.example.data.model.PaperSize
 import com.example.pdf.InvoiceExportHelper
 import com.example.pdf.InvoicePdfGenerator
 import com.example.ui.PreviewTarget
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.SegmentedPillSelector
+import com.example.ui.components.SkeuoSquareActionKey
+import com.example.ui.components.SkeuoSwitch
 import com.example.ui.components.YellowPrimaryButton
+import com.example.ui.components.skeuoHorizontalGroove
+import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.DockBottom
+import com.example.ui.theme.DockTop
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.SignalYellow
@@ -77,12 +89,20 @@ fun InvoicePreviewScreen(
     target: PreviewTarget,
     template: InvoiceTemplate,
     onChangePaperSize: (PaperSize) -> Unit,
+    onToggleUsdDetails: (Boolean) -> Unit,
     onSaveToHistory: () -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler { onClose() }
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val defaultShowUsd = template.showUsdPrices || template.showUsdRate
+    val showUsd = target.showUsdOverride ?: defaultShowUsd
+    val effectiveTemplate = remember(template, showUsd) {
+        template.copy(showUsdPrices = showUsd, showUsdRate = showUsd)
+    }
+
     var pdfFile by remember { mutableStateOf<File?>(null) }
     var pageBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var isRendering by remember { mutableStateOf(true) }
@@ -91,7 +111,7 @@ fun InvoicePreviewScreen(
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(target.invoice, target.items, target.paperSize, template) {
+    LaunchedEffect(target.invoice, target.items, target.paperSize, effectiveTemplate) {
         isRendering = true
         renderError = null
         zoomScale = 1f
@@ -103,7 +123,7 @@ fun InvoicePreviewScreen(
                     context = context,
                     invoice = target.invoice,
                     items = target.items,
-                    template = template,
+                    template = effectiveTemplate,
                     paperSize = target.paperSize
                 )
                 val pages = InvoiceExportHelper.renderPdfPagesToBitmaps(f, targetWidthPx = 1080)
@@ -125,24 +145,32 @@ fun InvoicePreviewScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top bar
-        Surface(
-            color = CarbonSurface,
-            border = BorderStroke(1.dp, HairlineBorder),
-            modifier = Modifier.fillMaxWidth()
+        // Top hardware toolbar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(DockTop, DockBottom)))
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.testTag("close_preview_button")) {
+                    SkeuoSquareActionKey(
+                        onClick = onClose,
+                        contentDescription = "بازگشت",
+                        isPrimaryYellow = false,
+                        sizeDp = 34.dp,
+                        testTag = "close_preview_button"
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = "بازگشت",
-                            tint = TextPrimary
+                            tint = TextPrimary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (target.isSample) "پیش‌نمایش قالب نمونه" else "پیش‌نمایش فاکتور",
@@ -182,6 +210,45 @@ fun InvoicePreviewScreen(
                     labelProvider = { "قالب ${it.label} (${it.widthMm}×${it.heightMm})" },
                     testTagPrefix = "preview_paper_size"
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(cornerRadius = 12.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleUsdDetails(!showUsd)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .testTag("preview_usd_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AttachMoney,
+                        contentDescription = null,
+                        tint = if (showUsd) SignalYellow else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "نمایش نرخ و مبالغ دلاری",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showUsd) SignalYellow else TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (showUsd) "حالت پیش‌فاکتور داخلی (همراه با دلار)" else "حالت مشتری (بدون نمایش دلار)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    SkeuoSwitch(
+                        checked = showUsd,
+                        onCheckedChange = onToggleUsdDetails
+                    )
+                }
             }
         }
 
@@ -266,11 +333,12 @@ fun InvoicePreviewScreen(
             }
         }
 
-        // Bottom Export Action Bar (Zero-Permission Share & Print/Save PDF)
-        Surface(
-            color = CarbonSurface,
-            border = BorderStroke(1.dp, HairlineBorder),
-            modifier = Modifier.fillMaxWidth()
+        // Bottom Hardware Export Dock (Zero-Permission Share & Print/Save PDF)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(DockTop, DockBottom)))
+                .skeuoHorizontalGroove()
         ) {
             Row(
                 modifier = Modifier

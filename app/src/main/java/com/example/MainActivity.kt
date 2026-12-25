@@ -12,9 +12,10 @@ import com.example.ui.theme.DollarFactorTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val matteBase = Color.parseColor("#0B0B0D")
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
+            statusBarStyle = SystemBarStyle.dark(matteBase),
+            navigationBarStyle = SystemBarStyle.dark(matteBase)
         )
         setContent {
             DollarFactorTheme {

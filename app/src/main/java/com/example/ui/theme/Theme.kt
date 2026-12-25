@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-private val OledYellowColorScheme = darkColorScheme(
+private val MatteSkeuoColorScheme = darkColorScheme(
     primary = SignalYellow,
     onPrimary = OnYellowText,
     primaryContainer = YellowTintContainer,
@@ -27,7 +27,7 @@ private val OledYellowColorScheme = darkColorScheme(
     onSurface = TextPrimary,
     surfaceVariant = GraphiteSurface,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = OledBlack,
+    surfaceContainerLowest = RecessedWell,
     surfaceContainerLow = CarbonSurface,
     surfaceContainer = GraphiteSurface,
     surfaceContainerHigh = ElevatedSurface,
@@ -54,7 +54,7 @@ fun DollarFactorTheme(
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
-            colorScheme = OledYellowColorScheme,
+            colorScheme = MatteSkeuoColorScheme,
             typography = AppTypography,
             shapes = DollarFactorShapes,
             content = content

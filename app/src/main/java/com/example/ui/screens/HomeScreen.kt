@@ -3,14 +3,18 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,7 +44,6 @@ import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -56,10 +60,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -77,15 +86,20 @@ import com.example.ui.components.OledCard
 import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.RateSourcePill
 import com.example.ui.components.SegmentedPillSelector
+import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
-import com.example.ui.theme.CarbonSurface
+import com.example.ui.components.skeuoRaisedSurface
+import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.GraphiteSurface
 import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.InnerRimBottom
 import com.example.ui.theme.LiveGreen
-import com.example.ui.theme.OledBlack
 import com.example.ui.theme.OnYellowText
+import com.example.ui.theme.RaisedBottom
+import com.example.ui.theme.RaisedTop
+import com.example.ui.theme.RecessedWell
+import com.example.ui.theme.RimHighlight
 import com.example.ui.theme.SignalYellow
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -108,6 +122,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val useFa = template.usePersianDigits
+    val haptic = LocalHapticFeedback.current
     var showManualDialog by remember { mutableStateOf(false) }
     var converterUsdText by remember { mutableStateOf("100") }
 
@@ -119,7 +134,7 @@ fun HomeScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header row
         item {
@@ -132,14 +147,18 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(SignalYellow)
+                                .size(9.dp)
+                                .drawBehind {
+                                    drawCircle(SignalYellow.copy(alpha = 0.28f), size.minDimension * 0.95f)
+                                    drawCircle(SignalYellow, size.minDimension * 0.48f)
+                                }
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "دلارفاکتور",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 4f)
+                            ),
                             color = TextPrimary,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -153,19 +172,37 @@ fun HomeScreen(
                     )
                 }
 
-                // Active Cart Shortcut Button
-                Surface(
-                    onClick = onOpenInvoices,
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (cartCount > 0) YellowTintContainer else GraphiteSurface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (cartCount > 0) SignalYellow.copy(alpha = 0.6f) else HairlineBorder
-                    ),
-                    modifier = Modifier.testTag("home_cart_shortcut")
+                // Tactile Raised Cart Shortcut Key
+                val cartInteraction = remember { MutableInteractionSource() }
+                val cartPressed by cartInteraction.collectIsPressedAsState()
+                val cartOffset by animateDpAsState(
+                    targetValue = if (cartPressed) 1.5.dp else 0.dp,
+                    animationSpec = spring(stiffness = 900f),
+                    label = "cart_key_press"
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(y = cartOffset)
+                        .skeuoRaisedSurface(
+                            cornerRadius = 13.dp,
+                            topColor = if (cartCount > 0) Color(0xFF2C2504) else Color(0xFF202027),
+                            bottomColor = if (cartCount > 0) Color(0xFF1A1602) else Color(0xFF121216),
+                            rimColor = if (cartCount > 0) SignalYellow.copy(alpha = 0.55f) else RimHighlight,
+                            elevationDp = if (cartPressed) 1.dp else 3.dp,
+                            bottomLipDp = if (cartPressed) 0.5.dp else 2.dp
+                        )
+                        .clip(RoundedCornerShape(13.dp))
+                        .clickable(
+                            interactionSource = cartInteraction,
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenInvoices()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("home_cart_shortcut")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -190,7 +227,7 @@ fun HomeScreen(
             }
         }
 
-        // Hero USD Rate Card with OLED Abstract Backdrop
+        // Hardware Bezel Hero USD Rate Card
         item {
             HeroRateCard(
                 rateState = rateState,
@@ -203,19 +240,21 @@ fun HomeScreen(
             )
         }
 
-        // Error inline notice (if TGJU failed)
+        // Error inline recessed notice (if tgju failed)
         item {
             AnimatedVisibility(visible = rateState.lastError != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF231113),
-                    border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(
+                            cornerRadius = 14.dp,
+                            topColor = Color(0xFF1F0C0E),
+                            bottomColor = Color(0xFF160A0B),
+                            focusedRingColor = DangerRed.copy(alpha = 0.5f)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = rateState.lastError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
@@ -230,7 +269,10 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { showManualDialog = true }
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showManualDialog = true
+                                }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                     }
@@ -238,12 +280,9 @@ fun HomeScreen(
             }
         }
 
-        // Instant Quick Converter Strip
+        // Instant Quick Converter Deck
         item {
-            OledCard(
-                contentPadding = PaddingValues(14.dp),
-                backgroundColor = CarbonSurface
-            ) {
+            OledCard(contentPadding = PaddingValues(14.dp), cornerRadius = 18.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -284,10 +323,13 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .weight(0.55f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(YellowTintContainer)
-                            .border(1.dp, SignalYellow.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .skeuoRecessedWell(
+                                cornerRadius = 12.dp,
+                                topColor = Color(0xFF0A0901),
+                                bottomColor = Color(0xFF171403),
+                                focusedRingColor = SignalYellow.copy(alpha = 0.4f)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {
                         Column {
                             Text(
@@ -297,7 +339,9 @@ fun HomeScreen(
                             )
                             Text(
                                 text = Formatters.formatToman(convertedQuickToman, useFa, withUnit = true),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    shadow = Shadow(SignalYellow.copy(alpha = 0.25f), Offset(0f, 1f), 6f)
+                                ),
                                 color = SignalYellow,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
@@ -314,7 +358,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -327,7 +371,10 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onOpenServices() }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenServices()
+                        }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -349,7 +396,7 @@ fun HomeScreen(
 
         if (services.isEmpty()) {
             item {
-                OledCard(contentPadding = PaddingValues(20.dp)) {
+                OledCard(contentPadding = PaddingValues(18.dp)) {
                     Text(
                         text = "هنوز خدمتی ثبت نشده است",
                         style = MaterialTheme.typography.titleSmall,
@@ -378,8 +425,9 @@ fun HomeScreen(
                 )
                 OledCard(
                     cornerRadius = 14.dp,
-                    contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    backgroundColor = CarbonSurface
+                    elevationDp = 3.dp,
+                    bottomLipDp = 1.5.dp,
+                    contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -404,9 +452,12 @@ fun HomeScreen(
                                     color = SignalYellow,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(YellowTintContainer)
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        .skeuoRecessedWell(
+                                            cornerRadius = 5.dp,
+                                            topColor = Color(0xFF0A0901),
+                                            bottomColor = Color(0xFF1A1602)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                 )
                                 Text(
                                     text = "هر ${service.unit}",
@@ -438,31 +489,26 @@ fun HomeScreen(
                             )
                         }
 
-                        IconButton(
+                        SkeuoSquareActionKey(
                             onClick = { onAddServiceToCart(service) },
-                            modifier = Modifier.testTag("home_add_service_${service.id}")
+                            contentDescription = "افزودن به فاکتور",
+                            isPrimaryYellow = true,
+                            sizeDp = 28.dp,
+                            testTag = "home_add_service_${service.id}"
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(SignalYellow),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "افزودن به فاکتور",
-                                    tint = OnYellowText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "افزودن به فاکتور",
+                                tint = OnYellowText,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 
     if (showManualDialog) {
@@ -501,12 +547,19 @@ private fun HeroRateCard(
         label = "spin_angle"
     )
 
+    // Raised Matte Hardware Bezel wrapping a recessed LCD display cavity
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .skeuoRaisedSurface(
+                cornerRadius = 24.dp,
+                topColor = Color(0xFF1D1D24),
+                bottomColor = RaisedBottom,
+                rimColor = Color(0xFF3A3A46),
+                elevationDp = 6.dp,
+                bottomLipDp = 3.dp
+            )
             .clip(RoundedCornerShape(24.dp))
-            .background(OledBlack)
-            .border(1.dp, SignalYellow.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
     ) {
         AsyncImage(
             model = R.drawable.img_rate_card_bg,
@@ -516,7 +569,7 @@ private fun HeroRateCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .matchParentSize()
-                .alpha(0.75f)
+                .alpha(0.32f)
         )
         Box(
             modifier = Modifier
@@ -524,14 +577,14 @@ private fun HeroRateCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.25f),
-                            Color.Black.copy(alpha = 0.78f)
+                            Color(0xFF1A1A22).copy(alpha = 0.55f),
+                            Color(0xFF0E0E12).copy(alpha = 0.88f)
                         )
                     )
                 )
         )
 
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -547,85 +600,104 @@ private fun HeroRateCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = Formatters.formatToman(rateState.activeRateToman, useFa),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = SignalYellow,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "تومان",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-            }
-
-            // Secondary meta row (Rial + high/low/change if available from TGJU)
-            Row(
+            // Recessed Digital LCD Cavity for the live USD figure
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .skeuoRecessedWell(
+                        cornerRadius = 16.dp,
+                        topColor = Color(0xFF030304),
+                        bottomColor = Color(0xFF0B0A05),
+                        bottomRimColor = Color(0xFF2B2817)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                val change = rateState.tgjuChangeToman
-                val changePct = rateState.tgjuChangePercent
-                if (rateState.source == RateSource.TGJU && change != null) {
-                    val isDown = change < 0
-                    val tint = if (isDown) LiveGreen else DangerRed
+                Column {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = if (isDown) Icons.Rounded.TrendingDown else Icons.Rounded.TrendingUp,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(16.dp)
+                        Text(
+                            text = Formatters.formatToman(rateState.activeRateToman, useFa),
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                shadow = Shadow(
+                                    color = SignalYellow.copy(alpha = 0.35f),
+                                    offset = Offset(0f, 0f),
+                                    blurRadius = 14f
+                                )
+                            ),
+                            color = SignalYellow,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = changePct ?: Formatters.formatToman(kotlin.math.abs(change), useFa),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint,
-                            fontWeight = FontWeight.Bold
+                            text = "تومان",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }
+
+                    // Secondary meta row inside the LCD well
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val change = rateState.tgjuChangeToman
+                        val changePct = rateState.tgjuChangePercent
+                        if (rateState.source == RateSource.TGJU && change != null) {
+                            val isDown = change < 0
+                            val tint = if (isDown) LiveGreen else DangerRed
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDown) Icons.Rounded.TrendingDown else Icons.Rounded.TrendingUp,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = changePct ?: Formatters.formatToman(kotlin.math.abs(change), useFa),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tint,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (rateState.source == RateSource.TGJU) {
+                                "بروزرسانی: ${rateState.tgjuUpdatedTime ?: Formatters.relativeTimeFa(rateState.tgjuFetchedAtMillis)}"
+                            } else {
+                                "تنظیم شده به‌صورت دستی"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+
+                    if (rateState.source == RateSource.TGJU && rateState.tgjuLowToman != null && rateState.tgjuHighToman != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text(
+                                text = "کف: ${Formatters.formatToman(rateState.tgjuLowToman, useFa)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextTertiary
+                            )
+                            Text(
+                                text = "سقف: ${Formatters.formatToman(rateState.tgjuHighToman, useFa)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextTertiary
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = if (rateState.source == RateSource.TGJU) {
-                        "بروزرسانی: ${rateState.tgjuUpdatedTime ?: Formatters.relativeTimeFa(rateState.tgjuFetchedAtMillis)}"
-                    } else {
-                        "تنظیم شده به‌صورت دستی"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
             }
 
-            if (rateState.source == RateSource.TGJU && rateState.tgjuLowToman != null && rateState.tgjuHighToman != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "کف: ${Formatters.formatToman(rateState.tgjuLowToman, useFa)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary
-                    )
-                    Text(
-                        text = "سقف: ${Formatters.formatToman(rateState.tgjuHighToman, useFa)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             SegmentedPillSelector(
                 options = listOf(RateSource.TGJU, RateSource.MANUAL),
@@ -687,6 +759,7 @@ private fun ManualRateBottomSheet(
     onConfirm: (Long) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
     var rateText by remember { mutableStateOf(currentRate.toString()) }
     val parsed = Formatters.parseLong(rateText) ?: 0L
 
@@ -722,45 +795,59 @@ private fun ManualRateBottomSheet(
                     .testTag("manual_rate_input")
             )
             if (parsed > 0L) {
-                Text(
-                    text = "معادل: ${Formatters.formatToman(parsed, useFa, withUnit = true)}  (${Formatters.formatToman(parsed * 10, useFa)} ریال)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SignalYellow
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(cornerRadius = 10.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "معادل: ${Formatters.formatToman(parsed, useFa, withUnit = true)}  (${Formatters.formatToman(parsed * 10, useFa)} ریال)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SignalYellow
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(-1000L to "-۱,۰۰۰", -500L to "-۵۰۰", 500L to "+۵۰۰", 1000L to "+۱,۰۰۰").forEach { (delta, lbl) ->
-                    Surface(
-                        onClick = {
-                            val next = (parsed + delta).coerceAtLeast(1000L)
-                            rateText = next.toString()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = ElevatedSurface,
-                        border = BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = lbl,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (delta > 0) SignalYellow else TextSecondary,
-                                fontWeight = FontWeight.Bold
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .skeuoRaisedSurface(
+                                cornerRadius = 10.dp,
+                                topColor = Color(0xFF23232B),
+                                bottomColor = Color(0xFF15151A),
+                                elevationDp = 2.dp,
+                                bottomLipDp = 1.5.dp
                             )
-                        }
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val next = (parsed + delta).coerceAtLeast(1000L)
+                                rateText = next.toString()
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (delta > 0) SignalYellow else TextSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
             YellowPrimaryButton(
                 text = "ثبت نرخ دستی",
                 enabled = parsed >= 1000L,
-                onClick = { onConfirm(parsed) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onConfirm(parsed)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "confirm_manual_rate_button"
             )
@@ -771,12 +858,12 @@ private fun ManualRateBottomSheet(
 @Composable
 fun oledTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = SignalYellow,
-    unfocusedBorderColor = HairlineBorder,
+    unfocusedBorderColor = InnerRimBottom,
     focusedLabelColor = SignalYellow,
     unfocusedLabelColor = TextSecondary,
     cursorColor = SignalYellow,
     focusedTextColor = TextPrimary,
     unfocusedTextColor = TextPrimary,
-    focusedContainerColor = OledBlack,
-    unfocusedContainerColor = OledBlack
+    focusedContainerColor = RecessedWell,
+    unfocusedContainerColor = RecessedWell
 )
