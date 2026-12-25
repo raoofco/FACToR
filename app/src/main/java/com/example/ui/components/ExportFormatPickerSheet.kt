@@ -95,8 +95,8 @@ fun ExportFormatPickerSheet(
             FormatOptionCard(
                 icon = Icons.Rounded.Image,
                 title = "تصویر JPG",
-                badge = "سریع و سبک",
-                subtitle = "پیش‌نمایش زنده همراه با اسلایدر نرم تنظیم حجم و کیفیت برای ارسال در پیام‌رسان‌ها",
+                badge = "کیفیت بالا",
+                subtitle = "پیش‌نمایش زنده با کیفیت بالا و انتخاب تکسچر کاغذ برای ارسال در پیام‌رسان‌ها",
                 accent = p.primary,
                 accentContainer = p.accentContainer,
                 testTag = "export_format_image_option",

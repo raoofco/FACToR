@@ -6,6 +6,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,6 +103,7 @@ import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
 import com.example.data.network.UpdateCheckResult
 import com.example.ui.components.CloudBackupSection
+import com.example.ui.components.EaseOutSnappy
 import com.example.ui.components.GithubBrandIcon
 import com.example.ui.components.InstagramBrandIcon
 import com.example.ui.components.OledCard
@@ -203,15 +214,34 @@ fun TemplateEditorScreen(
         mutableStateOf(template.nextInvoiceNumber.toString())
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Transparent),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Title Row
-        item {
+    val listState = rememberLazyListState()
+    val showFloatingPreview by remember {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf false
+            val firstIdx = listState.firstVisibleItemIndex
+            val firstOffset = visible.first().offset
+            // Item order: title(0), theme(1), live_preview(2), business_info(3), pdf_appearance(4), invoice_calc(5), app_behavior(6)
+            val passedInlinePreview = firstIdx > 2 || (firstIdx == 2 && firstOffset < -160)
+            val reachedBehavior = firstIdx >= 6 || visible.any {
+                val k = it.key
+                k == "app_behavior" || k == "sample_preview_btn" || k == "local_backup" || k == "cloud_backup" || k == "developer_about"
+            }
+            passedInlinePreview && !reachedBehavior
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Transparent),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Title Row
+            item(key = "title") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -242,7 +272,7 @@ fun TemplateEditorScreen(
         }
 
         // Visual 5-Theme Switcher Card (Binance / SoftGlass / Flutter / Rust / React)
-        item {
+        item(key = "theme") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -290,8 +320,62 @@ fun TemplateEditorScreen(
             }
         }
 
+        // Live Mini A4/A5 Template Preview (moved ABOVE "اطلاعات فروشگاه شما")
+        item(key = "live_preview") {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "پیش‌نمایش زنده (${template.defaultPaperSize.label})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = p.textPrimary
+                    )
+                    Surface(
+                        onClick = onOpenSamplePreview,
+                        shape = RoundedCornerShape(10.dp),
+                        color = p.primary
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(15.dp))
+                            Text(
+                                "پیش‌نمایش واقعی",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiveMiniInvoicePreview(
+                        template = template,
+                        rateToman = rateState.activeRateToman,
+                        modifier = Modifier
+                            .fillMaxWidth(if (template.defaultPaperSize == PaperSize.A4) 0.88f else 0.72f)
+                            .aspectRatio(
+                                if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
+                            )
+                    )
+                }
+            }
+        }
+
         // Seller & Business Info ("اطلاعات فروشگاه شما") — grouped with Logo & 2x2 Contact Icons
-        item {
+        item(key = "business_info") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("اطلاعات فروشگاه شما", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -590,62 +674,8 @@ fun TemplateEditorScreen(
             }
         }
 
-        // Live Mini A4/A5 Template Preview
-        item {
-            OledCard(contentPadding = PaddingValues(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "پیش‌نمایش زنده (${template.defaultPaperSize.label})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = p.textPrimary
-                    )
-                    Surface(
-                        onClick = onOpenSamplePreview,
-                        shape = RoundedCornerShape(10.dp),
-                        color = p.primary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(15.dp))
-                            Text(
-                                "پیش‌نمایش واقعی",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = p.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiveMiniInvoicePreview(
-                        template = template,
-                        rateToman = rateState.activeRateToman,
-                        modifier = Modifier
-                            .fillMaxWidth(if (template.defaultPaperSize == PaperSize.A4) 0.88f else 0.72f)
-                            .aspectRatio(
-                                if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
-                            )
-                    )
-                }
-            }
-        }
-
         // Visual & Paper Settings + Modern Paper-Textured Accent Swatches
-        item {
+        item(key = "pdf_appearance") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("ظاهر و صفحه‌بندی فاکتور", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(12.dp))
@@ -723,7 +753,7 @@ fun TemplateEditorScreen(
         }
 
         // Invoice Display & Calculation Settings
-        item {
+        item(key = "invoice_calc") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("اجزای فاکتور و محاسبات", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -793,7 +823,7 @@ fun TemplateEditorScreen(
         }
 
         // App Behavior & Animations Card
-        item {
+        item(key = "app_behavior") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("رفتار برنامه و انیمیشن‌ها", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -805,13 +835,13 @@ fun TemplateEditorScreen(
                     onSetPlusSpinAnimation(v)
                 }
                 HorizontalDivider(color = p.border)
-                TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت (۳ ثانیه)", swipeDismissToastEnabled) { v ->
+                TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت", swipeDismissToastEnabled) { v ->
                     onSetSwipeDismissToast(v)
                 }
             }
         }
 
-        item {
+        item(key = "sample_preview_btn") {
             YellowPrimaryButton(
                 text = "مشاهده خروجی واقعی (${template.defaultPaperSize.label})",
                 onClick = onOpenSamplePreview,
@@ -823,7 +853,7 @@ fun TemplateEditorScreen(
         }
 
         // Backup Export / Import Card
-        item {
+        item(key = "local_backup") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
                     text = "پشتیبان‌گیری و بازیابی (Import / Export)",
@@ -880,7 +910,7 @@ fun TemplateEditorScreen(
         }
 
         // Online Account, Supporter License, Cloud Sync & WebDAV Hub
-        item {
+        item(key = "cloud_backup") {
             CloudBackupSection(
                 cloudState = cloudState,
                 usePersianDigits = useFa,
@@ -898,7 +928,7 @@ fun TemplateEditorScreen(
         }
 
         // Developer Credit & GitHub Update Check Card
-        item {
+        item(key = "developer_about") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
                     text = "توسعه‌دهنده و بروزرسانی",
@@ -1164,7 +1194,78 @@ fun TemplateEditorScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(16.dp)) }
+        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+
+        // Floating Live Mini Invoice Preview while editing store/appearance/calc settings
+        AnimatedVisibility(
+            visible = showFloatingPreview,
+            enter = fadeIn(tween(180, easing = EaseOutSnappy)) +
+                scaleIn(tween(220, easing = EaseOutSnappy), initialScale = 0.84f) +
+                slideInVertically(tween(220, easing = EaseOutSnappy)) { -it / 3 },
+            exit = fadeOut(tween(150, easing = EaseOutSnappy)) +
+                scaleOut(tween(160, easing = EaseOutSnappy), targetScale = 0.84f) +
+                slideOutVertically(tween(160, easing = EaseOutSnappy)) { -it / 3 },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 12.dp)
+        ) {
+            val floatingA5Template = remember(template) {
+                template.copy(defaultPaperSize = PaperSize.A5)
+            }
+            Surface(
+                onClick = onOpenSamplePreview,
+                shape = RoundedCornerShape(14.dp),
+                color = p.surfaceSolid.copy(alpha = 0.96f),
+                border = BorderStroke(1.2.dp, p.primary.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .width(137.dp)
+                    .shadow(14.dp, RoundedCornerShape(14.dp))
+                    .testTag("floating_live_invoice_preview")
+            ) {
+                Column(
+                    modifier = Modifier.padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(p.positive)
+                            )
+                            Text(
+                                text = "زنده",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = p.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = PaperSize.A5.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = p.textSecondary
+                        )
+                    }
+                    LiveMiniInvoicePreview(
+                        template = floatingA5Template,
+                        rateToman = rateState.activeRateToman,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(420f / 595f)
+                    )
+                }
+            }
+        }
     }
 
     if (showResetWarning) {

@@ -1,7 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -17,13 +17,13 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.pow
-import kotlin.math.sin
+import kotlin.math.cos
+
+private val VelvetySpinEasing = CubicBezierEasing(0.32f, 0.0f, 0.18f, 1.0f)
 
 /**
- * Luxury "+" action key that executes a 500ms spinning tire-squash animation when tapped:
- * accelerates smoothly to peak angular velocity mid-flight, squashes horizontally / flattens
- * vertically like a spinning tire under load at peak speed, then recovers as it decelerates.
+ * Luxury "+" action key that runs a silky 500ms eased spin with smooth raised-cosine
+ * tire squash-and-stretch purely inside the RenderThread graphicsLayer phase.
  */
 @Composable
 fun LuxuryAddServiceKey(
@@ -38,27 +38,6 @@ fun LuxuryAddServiceKey(
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
 
-    val t = progress.value
-    // Smooth accelerate-then-decelerate rotation curve (EaseInOutCubic) over 720 degrees
-    val easedAngle = if (t < 0.5f) {
-        4f * t * t * t
-    } else {
-        1f - (-2f * t + 2f).pow(3) / 2f
-    }
-    val rotationDeg = if (t > 0f && t < 1f) easedAngle * 720f else 0f
-
-    // Speed envelope peaks cleanly at t = 0.5 (mid-animation), zero at start/end
-    val speedEnvelope = if (t > 0f && t < 1f) {
-        sin(PI * t).toFloat().coerceIn(0f, 1f).pow(1.25f)
-    } else {
-        0f
-    }
-
-    // Tire squash-and-stretch proportional to spin speed
-    val squashX = 1f + (0.36f * speedEnvelope)
-    val squashY = 1f - (0.30f * speedEnvelope)
-    val keyPopScale = 1f + (0.09f * speedEnvelope)
-
     SkeuoSquareActionKey(
         onClick = {
             onClick()
@@ -67,7 +46,10 @@ fun LuxuryAddServiceKey(
                     progress.snapTo(0f)
                     progress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 500, easing = LinearEasing)
+                        animationSpec = tween(
+                            durationMillis = 500,
+                            easing = VelvetySpinEasing
+                        )
                     )
                     progress.snapTo(0f)
                 }
@@ -78,8 +60,12 @@ fun LuxuryAddServiceKey(
         sizeDp = sizeDp,
         testTag = testTag,
         modifier = Modifier.graphicsLayer {
-            scaleX = keyPopScale
-            scaleY = keyPopScale
+            val t = progress.value
+            // Raised-cosine bell curve: zero slope at start, peak, and end for buttery rubber feel
+            val bell = if (t > 0f && t < 1f) ((1.0 - cos(2.0 * PI * t)) * 0.5).toFloat() else 0f
+            val keyPop = 1f + (0.08f * bell)
+            scaleX = keyPop
+            scaleY = keyPop
         }
     ) {
         Icon(
@@ -89,9 +75,12 @@ fun LuxuryAddServiceKey(
             modifier = Modifier
                 .size(iconSizeDp)
                 .graphicsLayer {
-                    rotationZ = rotationDeg
-                    scaleX = squashX
-                    scaleY = squashY
+                    val t = progress.value
+                    // Smooth 360° single turn avoids 60Hz stroboscopic aliasing on symmetrical "+"
+                    rotationZ = if (t > 0f && t < 1f) t * 360f else 0f
+                    val bell = if (t > 0f && t < 1f) ((1.0 - cos(2.0 * PI * t)) * 0.5).toFloat() else 0f
+                    scaleX = 1f + (0.30f * bell)
+                    scaleY = 1f - (0.24f * bell)
                 }
         )
     }

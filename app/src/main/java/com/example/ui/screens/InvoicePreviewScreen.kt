@@ -100,7 +100,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 
-private const val DEFAULT_IMAGE_QUALITY_SLIDER = 0.84f
+private const val DEFAULT_IMAGE_QUALITY_SLIDER = 0.96f
 
 @Composable
 fun InvoicePreviewScreen(

@@ -751,7 +751,7 @@ private fun MergedRateSourceBar(
             // Auto segment + compact inverted accent Refresh icon chip
             val isAuto = selectedIndex == 0
             val autoFg by animateColorAsState(
-                targetValue = if (isAuto) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
+                targetValue = if (isAuto) p.primary else p.textSecondary,
                 animationSpec = tween(80, easing = EaseOutSnappy),
                 label = "auto_seg_fg"
             )
@@ -813,7 +813,7 @@ private fun MergedRateSourceBar(
             // Manual segment + compact inverted accent Edit icon chip
             val isManual = selectedIndex == 1
             val manualFg by animateColorAsState(
-                targetValue = if (isManual) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
+                targetValue = if (isManual) p.primary else p.textSecondary,
                 animationSpec = tween(80, easing = EaseOutSnappy),
                 label = "manual_seg_fg"
             )

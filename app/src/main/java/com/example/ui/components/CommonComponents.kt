@@ -490,10 +490,7 @@ fun <T> SegmentedPillSelector(
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEachIndexed { idx, option ->
                 val isSelected = idx == selectedIndex
-                val activeFg = when (p.mode) {
-                    AppThemeMode.SOFT_GLASS -> Color.White
-                    else -> p.primary
-                }
+                val activeFg = p.primary
                 val fg by animateColorAsState(
                     targetValue = if (isSelected) activeFg else p.textSecondary,
                     animationSpec = tween(durationMillis = 80, easing = EaseOutSnappy),
@@ -690,7 +687,7 @@ fun SkeuoSwitch(
                 .clip(CircleShape)
                 .let {
                     if (checked) {
-                        val activeTrack = if (p.mode == AppThemeMode.SOFT_GLASS) p.positive else p.primary
+                        val activeTrack = p.primary
                         it
                             .background(activeTrack, CircleShape)
                             .border(1.dp, Color.White.copy(alpha = if (p.isGlass) 0.45f else 0.10f), CircleShape)

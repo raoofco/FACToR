@@ -15,13 +15,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,8 +80,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -107,7 +106,8 @@ import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.TemplateEditorScreen
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
-import kotlin.math.abs
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class NavDestination(
@@ -167,12 +167,50 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     }
     val cartCount = remember(draft.items) { draft.items.sumOf { it.quantity } }
 
-    // Instant, snappy tab selector: mutates active tab BEFORE emitting a subtle non-blocking tap cue
-    val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic) {
+    val tabs = remember { AppTab.entries }
+    val pagerState = rememberPagerState(
+        initialPage = tabs.indexOf(activeTab).coerceAtLeast(0),
+        pageCount = { tabs.size }
+    )
+
+    // Keep ViewModel activeTab synced when user settles a swipe gesture
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val tab = tabs[page]
+                if (tab != currentTabState) {
+                    viewModel.selectTab(tab)
+                }
+            }
+    }
+
+    // Also keep pager synced if activeTab changes externally (e.g., ViewModel navigation)
+    LaunchedEffect(activeTab) {
+        val targetIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+        if (!pagerState.isScrollInProgress && pagerState.currentPage != targetIdx) {
+            pagerState.animateScrollToPage(
+                page = targetIdx,
+                animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
+            )
+        }
+    }
+
+    // Instant, snappy tab selector: updates active tab and glides pager rapidly
+    val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic, scope, pagerState) {
         { tab ->
+            val targetIdx = tabs.indexOf(tab).coerceAtLeast(0)
             if (tab != currentTabState) {
                 viewModel.selectTab(tab)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            if (pagerState.currentPage != targetIdx) {
+                scope.launch {
+                    pagerState.animateScrollToPage(
+                        page = targetIdx,
+                        animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
+                    )
+                }
             }
         }
     }
@@ -227,6 +265,10 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                 activeTab = activeTab,
                                 cartCount = cartCount,
                                 usePersianDigits = template.usePersianDigits,
+                                indicatorPosition = {
+                                    (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(0f, (tabs.size - 1).toFloat())
+                                },
                                 onSelectTab = selectTabSnappy
                             )
                         }
@@ -271,91 +313,26 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                             }
                         }
 
-                        // Directional Safe-Zone horizontal swipe container between adjacent tabs (RTL aware)
-                        val edgeSafePx = with(density) { 24.dp.toPx() }
-                        val verticalLockPx = with(density) { 14.dp.toPx() }
-                        val swipeTriggerPx = with(density) { 60.dp.toPx() }
-
-                        Box(
+                        // Finger-following HorizontalPager in RTL:
+                        // Dragging finger RIGHT reveals next tab (idx + 1); LEFT returns to previous tab (idx - 1).
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .testTag("tab_swipe_container")
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(
-                                            requireUnconsumed = false,
-                                            pass = PointerEventPass.Initial
-                                        )
-                                        val startX = down.position.x
-                                        val startY = down.position.y
-                                        val containerWidth = size.width.toFloat()
-
-                                        // Edge safe zone: never fight Android system back gestures
-                                        if (startX < edgeSafePx || startX > containerWidth - edgeSafePx) {
-                                            return@awaitEachGesture
-                                        }
-
-                                        var lockedVertical = false
-                                        var triggered = false
-
-                                        while (true) {
-                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!change.pressed) break
-
-                                            val dx = change.position.x - startX
-                                            val dy = change.position.y - startY
-                                            val absDx = abs(dx)
-                                            val absDy = abs(dy)
-
-                                            if (lockedVertical || triggered) continue
-
-                                            // Lock out horizontal tab switching if vertical scrolling starts first
-                                            if (absDy > verticalLockPx && absDy > absDx * 0.85f) {
-                                                lockedVertical = true
-                                                continue
-                                            }
-
-                                            // Require clear horizontal dominance & minimum swipe distance
-                                            if (absDx > swipeTriggerPx && absDx > absDy * 1.9f) {
-                                                val tabs = AppTab.entries
-                                                val idx = tabs.indexOf(currentTabState)
-                                                // Reversed swipe direction:
-                                                // Swiping finger RIGHT (dx > 0) goes to next tab (idx + 1).
-                                                // Swiping finger LEFT (dx < 0) returns to previous tab (idx - 1).
-                                                val targetIdx = if (dx > 0f) idx + 1 else idx - 1
-                                                if (targetIdx in tabs.indices) {
-                                                    selectTabSnappy(tabs[targetIdx])
-                                                    triggered = true
-                                                    change.consume()
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            AnimatedContent(
-                                targetState = activeTab,
-                                transitionSpec = {
-                                    val forward = targetState.ordinal >= initialState.ordinal
-                                    val enterOffset: (Int) -> Int = { fullWidth ->
-                                        if (forward) -fullWidth / 14 else fullWidth / 14
-                                    }
-                                    val exitOffset: (Int) -> Int = { fullWidth ->
-                                        if (forward) fullWidth / 18 else -fullWidth / 18
-                                    }
-                                    (fadeIn(tween(80, easing = EaseOutSnappy)) +
-                                        slideInHorizontally(tween(90, easing = EaseOutSnappy), enterOffset)) togetherWith
-                                        (fadeOut(tween(60, easing = EaseOutSnappy)) +
-                                            slideOutHorizontally(tween(65, easing = EaseOutSnappy), exitOffset))
-                                },
-                                label = "tab_content",
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .widthIn(max = 760.dp)
-                            ) { tab ->
+                        ) { page ->
+                            val tab = tabs[page]
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .widthIn(max = 760.dp)
+                                ) {
                                 when (tab) {
                                     AppTab.HOME -> HomeScreen(
                                         rateState = rateState,
@@ -465,6 +442,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onClearBusinessLogo = viewModel::clearBusinessLogo
                                     )
                                 }
+                                }
                             }
                         }
                     }
@@ -492,10 +470,10 @@ private fun ThemeAwareBottomDock(
     activeTab: AppTab,
     cartCount: Int,
     usePersianDigits: Boolean,
+    indicatorPosition: () -> Float,
     onSelectTab: (AppTab) -> Unit
 ) {
     val p = AppTheme.palette
-    val activeIdx = Destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
     val density = LocalDensity.current
 
     val isFloating = p.mode != AppThemeMode.BINANCE && p.mode != AppThemeMode.RUST
@@ -544,13 +522,8 @@ private fun ThemeAwareBottomDock(
                 }
         ) {
             val itemWidth = maxWidth / Destinations.size
-            val animatedIdx by animateFloatAsState(
-                targetValue = activeIdx.toFloat(),
-                animationSpec = tween(durationMillis = 90, easing = EaseOutSnappy),
-                label = "dock_slide"
-            )
 
-            // Active gliding indicator (pure Ease-Out)
+            // Active gliding indicator tracks pager drag 1:1 in real time
             if (!isFloating) {
                 Box(
                     modifier = Modifier
@@ -558,7 +531,7 @@ private fun ThemeAwareBottomDock(
                         .fillMaxHeight()
                         .offset {
                             val wPx = with(density) { itemWidth.toPx() }
-                            IntOffset((animatedIdx * wPx).roundToInt(), 0)
+                            IntOffset((indicatorPosition() * wPx).roundToInt(), 0)
                         }
                         .padding(horizontal = 10.dp, vertical = 2.dp)
                         .clip(pillShape)
@@ -571,12 +544,12 @@ private fun ThemeAwareBottomDock(
                         .fillMaxHeight()
                         .offset {
                             val wPx = with(density) { itemWidth.toPx() }
-                            IntOffset((animatedIdx * wPx).roundToInt(), 0)
+                            IntOffset((indicatorPosition() * wPx).roundToInt(), 0)
                         }
                         .clip(pillShape)
                         .background(p.navIndicator, pillShape)
                         .let {
-                            if (p.isGlass) it.border(1.dp, Color.White.copy(alpha = 0.55f), pillShape)
+                            if (p.isGlass) it.border(1.dp, p.primary.copy(alpha = 0.55f), pillShape)
                             else it
                         }
                 )
@@ -592,7 +565,7 @@ private fun ThemeAwareBottomDock(
                         animationSpec = spring(stiffness = 850f, dampingRatio = 0.7f),
                         label = "dock_item_scale"
                     )
-                    val activeTint = if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary
+                    val activeTint = p.primary
                     val tint by animateColorAsState(
                         targetValue = if (selected) activeTint else p.textSecondary,
                         animationSpec = tween(80, easing = EaseOutSnappy),
