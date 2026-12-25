@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated FACToR user profile and supporter subscription status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (private to owner)."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "supporter"],
+          "description": "Account subscription tier. Upgraded only via valid license code redemption."
+        },
+        "licenseCodeId": {
+          "type": "string",
+          "description": "Optional redeemed license code ID."
+        },
+        "supporterSince": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when supporter plan was activated (FieldValue.serverTimestamp())."
+        },
+        "lastBackupAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of last cloud backup (FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "plan", "createdAt", "updatedAt"]
+    },
+    "CloudBackup": {
+      "title": "CloudBackup",
+      "description": "Full structured FACToR backup stored under the owning user's subcollection using native Firestore maps and lists.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the backup owner."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "App version string when backup was created (e.g. 0.1 beta)."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Backup schema version integer."
+        },
+        "themeMode": {
+          "type": "string",
+          "description": "Active app theme mode name."
+        },
+        "githubRepoUrl": {
+          "type": "string",
+          "description": "Configured GitHub repository URL."
+        },
+        "rateSettings": {
+          "type": "object",
+          "description": "Native map with activeRateToman, source, and autoFetchOnStart."
+        },
+        "template": {
+          "type": "object",
+          "description": "Native map containing all invoice template settings."
+        },
+        "services": {
+          "type": "array",
+          "description": "Bounded list (max 500) of service item maps."
+        },
+        "serviceCount": {
+          "type": "integer",
+          "description": "Total number of backed-up services."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when backup document was first created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest backup upload (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "appVersion", "schemaVersion", "themeMode", "githubRepoUrl", "rateSettings", "template", "services", "serviceCount", "createdAt", "updatedAt"]
+    },
+    "LicenseCode": {
+      "title": "LicenseCode",
+      "description": "Single-use supporter license codes created by the developer in Firebase Console.",
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean",
+          "description": "Whether the license code is unused and available to redeem."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["supporter"],
+          "description": "Plan tier granted by this code."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional developer note for the donation/code."
+        },
+        "redeemedBy": {
+          "type": "string",
+          "description": "UID of the user who redeemed the code."
+        },
+        "redeemedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was redeemed (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["active", "tier"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and supporter status document, accessible only to the owning authenticated user."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/CloudBackup" },
+      "description": "Private user-scoped cloud backup documents containing native maps/lists of services and app settings."
+    },
+    "/license_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/LicenseCode" },
+      "description": "Single-use supporter license codes managed via Firebase Console; users can only get a known code ID and atomically redeem it once."
+    }
+  }
+}

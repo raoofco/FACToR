@@ -1,0 +1,168 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    // ---- Validation Helpers ----
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 254)) &&
+             data.plan in ['free', 'supporter'] &&
+             (!('licenseCodeId' in data) || data.licenseCodeId == null || isValidId(data.licenseCodeId)) &&
+             (!('supporterSince' in data) || data.supporterSince == null || isValidTimestamp(data.supporterSince)) &&
+             (!('lastBackupAt' in data) || data.lastBackupAt == null || isValidTimestamp(data.lastBackupAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudBackup(data, userId) {
+      return data.userId == userId &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+             data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 20 &&
+             data.themeMode is string && data.themeMode.size() >= 1 && data.themeMode.size() <= 32 &&
+             data.githubRepoUrl is string && data.githubRepoUrl.size() <= 300 &&
+             data.rateSettings is map &&
+             data.rateSettings.activeRateToman is int && data.rateSettings.activeRateToman >= 1 &&
+             data.rateSettings.source is string && data.rateSettings.source.size() <= 20 &&
+             data.rateSettings.autoFetchOnStart is bool &&
+             data.template is map && data.template.size() <= 50 &&
+             data.services is list && data.services.size() <= 500 &&
+             (data.services.size() == 0 || data.services[0] is map) &&
+             data.serviceCount is int && data.serviceCount >= 0 && data.serviceCount <= 500 &&
+             data.serviceCount == data.services.size() &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLicenseRedemption(data) {
+      return data.active == false &&
+             data.tier == 'supporter' &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.redeemedBy == request.auth.uid &&
+             isValidTimestamp(data.redeemedAt);
+    }
+
+    // ---- Users (Private Profile & Subscription Tier) ----
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().plan == 'free' &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'plan', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'plan', 'createdAt', 'updatedAt']);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Profile metadata & lastBackupAt update (cannot escalate plan)
+                         (
+                           incoming().plan == existing().plan &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'lastBackupAt', 'updatedAt'])
+                         ) ||
+                         // Action 2: Atomic supporter license redemption verified against /license_codes/{codeId}
+                         (
+                           existing().plan == 'free' &&
+                           incoming().plan == 'supporter' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'licenseCodeId', 'supporterSince', 'updatedAt']) &&
+                           ('licenseCodeId' in incoming()) &&
+                           isValidId(incoming().licenseCodeId) &&
+                           ('supporterSince' in incoming()) &&
+                           isValidTimestamp(incoming().supporterSince) &&
+                           exists(/databases/$(database)/documents/license_codes/$(incoming().licenseCodeId)) &&
+                           get(/databases/$(database)/documents/license_codes/$(incoming().licenseCodeId)).data.active == true &&
+                           getAfter(/databases/$(database)/documents/license_codes/$(incoming().licenseCodeId)).data.active == false &&
+                           getAfter(/databases/$(database)/documents/license_codes/$(incoming().licenseCodeId)).data.redeemedBy == request.auth.uid
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // ---- User-Scoped Cloud Backups ----
+      match /backups/{backupId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(backupId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(backupId) &&
+                         isValidCloudBackup(incoming(), userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'appVersion', 'schemaVersion', 'themeMode',
+                           'githubRepoUrl', 'rateSettings', 'template',
+                           'services', 'serviceCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'appVersion', 'schemaVersion', 'themeMode',
+                           'githubRepoUrl', 'rateSettings', 'template',
+                           'services', 'serviceCount', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(backupId) &&
+                         isValidCloudBackup(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'appVersion', 'schemaVersion', 'themeMode',
+                           'githubRepoUrl', 'rateSettings', 'template',
+                           'services', 'serviceCount', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(backupId);
+      }
+    }
+
+    // ---- Supporter License Codes (Single-Use Atomic Redemption) ----
+    match /license_codes/{codeId} {
+      // Allow checking a specific code ID when signed in; prevent enumeration/scraping
+      allow get: if isSignedIn() && isValidId(codeId);
+      allow list, create, delete: if false;
+
+      // Single-use redemption MUST atomically upgrade caller's user profile to 'supporter'
+      allow update: if isSignedIn() &&
+                       isValidId(codeId) &&
+                       isValidLicenseRedemption(incoming()) &&
+                       existing().active == true &&
+                       existing().tier == 'supporter' &&
+                       (!('redeemedBy' in existing()) || existing().redeemedBy == null) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['active', 'redeemedBy', 'redeemedAt']) &&
+                       getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan == 'supporter' &&
+                       getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.licenseCodeId == codeId;
+    }
+  }
+}

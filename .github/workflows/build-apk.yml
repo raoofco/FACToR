@@ -58,11 +58,11 @@ jobs:
 
       - name: Rename APK for easy install
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk DollarFactor-arm64.apk
+          cp app/build/outputs/apk/debug/app-debug.apk FACToR-arm64.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: DollarFactor-APK
-          path: DollarFactor-arm64.apk
+          name: FACToR-APK
+          path: FACToR-arm64.apk
           retention-days: 30

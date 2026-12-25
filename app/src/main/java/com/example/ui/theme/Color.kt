@@ -80,9 +80,9 @@ data class AppThemePalette(
                     Color(0x3660A5FA)
                 )
             )
-            AppThemeMode.FLUTTER -> Brush.linearGradient(listOf(Color(0xFF142744), Color(0xFF0E1B30)))
+            AppThemeMode.FLUTTER -> Brush.linearGradient(listOf(Color(0xFF1A2842), Color(0xFF111A2C)))
             AppThemeMode.RUST -> Brush.linearGradient(listOf(Color(0xFF2B1C17), Color(0xFF1A1412)))
-            AppThemeMode.REACT -> Brush.linearGradient(listOf(Color(0xFF1B2B36), Color(0xFF1C2027)))
+            AppThemeMode.REACT -> Brush.linearGradient(listOf(Color(0xFF2B281E), Color(0xFF1E222A)))
         }
 }
 
@@ -169,7 +169,7 @@ val SoftGlassPalette = AppThemePalette(
 )
 
 /**
- * Official Flutter / Material 3 dark brand theme (Sky Blue & Deep Navy Slate).
+ * Flutter / Material 3 dark navy slate theme with signature Yellow accent.
  */
 val FlutterPalette = AppThemePalette(
     mode = AppThemeMode.FLUTTER,
@@ -183,17 +183,17 @@ val FlutterPalette = AppThemePalette(
     border = Color(0xFF243350),
     cardBorderTop = Color(0xFF31476E),
     cardBorderBottom = Color(0xFF1B2740),
-    primary = Color(0xFF54C5F8),
-    primaryEnd = Color(0xFF0175C2),
-    onPrimary = Color(0xFF041C32),
-    secondary = Color(0xFF13B9FD),
-    accentContainer = Color(0xFF0F3559),
-    navIndicator = Color(0xFF0F3D6B),
+    primary = Color(0xFFFCD535),
+    primaryEnd = Color(0xFFF0B90B),
+    onPrimary = Color(0xFF0B1220),
+    secondary = Color(0xFFF0B90B),
+    accentContainer = Color(0x29FCD535),
+    navIndicator = Color(0x26FCD535),
     positive = Color(0xFF00D2A0),
     positiveContainer = Color(0xFF0D2E2A),
     danger = Color(0xFFFF6B7A),
     dangerContainer = Color(0xFF381922),
-    gold = Color(0xFF81D4FA),
+    gold = Color(0xFFFCD535),
     textPrimary = Color(0xFFEAF2FF),
     textSecondary = Color(0xFF9FB2CC),
     textTertiary = Color(0xFF677B98),
@@ -249,7 +249,7 @@ val RustPalette = AppThemePalette(
 )
 
 /**
- * Official react.dev dark theme (Deep slate charcoal with luminous React Cyan).
+ * React dark slate charcoal theme with signature Yellow accent.
  */
 val ReactPalette = AppThemePalette(
     mode = AppThemeMode.REACT,
@@ -263,17 +263,17 @@ val ReactPalette = AppThemePalette(
     border = Color(0xFF343A46),
     cardBorderTop = Color(0xFF424A59),
     cardBorderBottom = Color(0xFF2A2F3A),
-    primary = Color(0xFF58C4DC),
-    primaryEnd = Color(0xFF149ECA),
-    onPrimary = Color(0xFF0A1B24),
-    secondary = Color(0xFF61DAFB),
-    accentContainer = Color(0x2958C4DC),
-    navIndicator = Color(0x2958C4DC),
+    primary = Color(0xFFFCD535),
+    primaryEnd = Color(0xFFF0B90B),
+    onPrimary = Color(0xFF16181D),
+    secondary = Color(0xFFF0B90B),
+    accentContainer = Color(0x29FCD535),
+    navIndicator = Color(0x26FCD535),
     positive = Color(0xFF46C98E),
     positiveContainer = Color(0xFF132C25),
     danger = Color(0xFFF87171),
     dangerContainer = Color(0xFF331B1E),
-    gold = Color(0xFF61DAFB),
+    gold = Color(0xFFFCD535),
     textPrimary = Color(0xFFF6F7F9),
     textSecondary = Color(0xFF99A1B3),
     textTertiary = Color(0xFF6B7280),

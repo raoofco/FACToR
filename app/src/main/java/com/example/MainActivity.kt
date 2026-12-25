@@ -10,9 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ui.DollarFactorApp
+import com.example.ui.FactorApp
 import com.example.ui.MainViewModel
-import com.example.ui.theme.DollarFactorTheme
+import com.example.ui.theme.FactorTheme
 import com.example.ui.theme.paletteForMode
 
 class MainActivity : ComponentActivity() {
@@ -34,8 +34,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            DollarFactorTheme(themeMode = themeMode) {
-                DollarFactorApp(viewModel = vm)
+            FactorTheme(themeMode = themeMode) {
+                FactorApp(viewModel = vm)
             }
         }
     }

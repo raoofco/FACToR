@@ -125,9 +125,11 @@ class ExampleUnitTest {
         org.junit.Assert.assertFalse(react.showAmbientOrbs)
         assertEquals(com.example.data.model.AppThemeMode.SOFT_GLASS, com.example.data.model.AppThemeMode.fromName("IPHONE_GLASS"))
         assertEquals(com.example.data.model.AppThemeMode.FLUTTER, com.example.data.model.AppThemeMode.fromName("FLCLASH"))
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFCD535), flutter.primary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFCD535), react.primary)
         assertEquals(
             5,
-            setOf(binance.primary, softGlass.primary, flutter.primary, rust.primary, react.primary).size
+            setOf(binance.background, softGlass.background, flutter.background, rust.background, react.background).size
         )
     }
 

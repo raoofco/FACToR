@@ -71,7 +71,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.example.BuildConfig
+import com.example.data.cloud.CloudAccountUiState
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
@@ -82,6 +84,7 @@ import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
 import com.example.data.network.UpdateCheckResult
+import com.example.ui.components.CloudBackupSection
 import com.example.ui.components.GithubBrandIcon
 import com.example.ui.components.InstagramBrandIcon
 import com.example.ui.components.OledCard
@@ -95,6 +98,7 @@ import com.example.ui.components.WhatsappBrandIcon
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
+import com.example.ui.theme.UbuntuFamily
 import com.example.ui.theme.paletteForMode
 import com.example.util.Formatters
 
@@ -106,6 +110,7 @@ fun TemplateEditorScreen(
     rateState: RateState,
     githubRepoUrl: String,
     updateState: UpdateCheckResult,
+    cloudState: CloudAccountUiState,
     onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
@@ -113,6 +118,16 @@ fun TemplateEditorScreen(
     onCheckForUpdate: (String) -> Unit,
     onBuildBackupJson: () -> String,
     onImportBackupJson: (String) -> Unit,
+    onSignInGoogle: () -> Unit,
+    onSignOutGoogle: () -> Unit,
+    onRedeemLicense: (String) -> Unit,
+    onSaveDonateUrl: (String) -> Unit,
+    onUploadCloudBackup: () -> Unit,
+    onRestoreCloudBackup: () -> Unit,
+    onSaveWebDavConfig: (String, String, String, Boolean) -> Unit,
+    onTestWebDav: (String, String, String) -> Unit,
+    onUploadWebDav: (String, String, String) -> Unit,
+    onRestoreWebDav: (String, String, String) -> Unit,
     onOpenSamplePreview: () -> Unit,
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier
@@ -730,6 +745,24 @@ fun TemplateEditorScreen(
             }
         }
 
+        // Online Account, Supporter License, Cloud Sync & WebDAV Hub
+        item {
+            CloudBackupSection(
+                cloudState = cloudState,
+                usePersianDigits = useFa,
+                onSignInGoogle = onSignInGoogle,
+                onSignOutGoogle = onSignOutGoogle,
+                onRedeemLicense = onRedeemLicense,
+                onSaveDonateUrl = onSaveDonateUrl,
+                onUploadCloudBackup = onUploadCloudBackup,
+                onRestoreCloudBackup = onRestoreCloudBackup,
+                onSaveWebDavConfig = onSaveWebDavConfig,
+                onTestWebDav = onTestWebDav,
+                onUploadWebDav = onUploadWebDav,
+                onRestoreWebDav = onRestoreWebDav
+            )
+        }
+
         // Developer Credit & GitHub Update Check Card
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
@@ -739,28 +772,78 @@ fun TemplateEditorScreen(
                     color = p.primary,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Developer name: raoofco
-                Row(
+                // Centered GitHub Avatar above developer username: raoofco
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .skeuoRecessedWell(cornerRadius = p.wellRadius)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "توسعه‌دهنده",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.textSecondary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(p.accentContainer)
+                            .border(2.dp, p.primary.copy(alpha = 0.75f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SubcomposeAsyncImage(
+                            model = "https://github.com/raoofco.png",
+                            contentDescription = "آواتار گیت‌هاب raoofco",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            loading = {
+                                Text(
+                                    text = "R",
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
+                                    color = p.primary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            },
+                            error = {
+                                Text(
+                                    text = "R",
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
+                                    color = p.primary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            },
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .testTag("developer_github_avatar")
+                        )
+                    }
                     Text(
                         text = "raoofco",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = UbuntuFamily),
                         color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "توسعه‌دهنده",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.textSecondary
+                        )
+                        Text(
+                            text = "FACToR ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = UbuntuFamily),
+                            color = p.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(p.accentContainer)
+                                .border(0.8.dp, p.primary.copy(alpha = 0.4f), CircleShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))

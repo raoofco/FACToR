@@ -17,16 +17,30 @@ val VazirmatnFamily = FontFamily(
     Font(R.font.vazirmatn, FontWeight.ExtraBold)
 )
 
+val UbuntuFamily = FontFamily(
+    Font(R.font.ubuntu, FontWeight.Light),
+    Font(R.font.ubuntu, FontWeight.Normal),
+    Font(R.font.ubuntu, FontWeight.Medium),
+    Font(R.font.ubuntu, FontWeight.SemiBold),
+    Font(R.font.ubuntu, FontWeight.Bold),
+    Font(R.font.ubuntu, FontWeight.ExtraBold)
+)
+
+/**
+ * Paired system-wide typography:
+ * - Ubuntu for brand mark (FACToR), Latin tags, and crisp tabular numeric displays.
+ * - Vazirmatn for Persian UI headings, body copy, labels, and action buttons.
+ */
 val AppTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = VazirmatnFamily,
+        fontFamily = UbuntuFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 36.sp,
         lineHeight = 44.sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
-        fontFamily = VazirmatnFamily,
+        fontFamily = UbuntuFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 36.sp,

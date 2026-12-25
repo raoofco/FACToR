@@ -16,6 +16,11 @@ import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.data.backup.AppBackupManager
+import com.example.data.backup.WebDavBackupClient
+import com.example.data.backup.WebDavConfig
+import com.example.data.cloud.CloudAccountUiState
+import com.example.data.cloud.CloudBackupRepository
+import com.example.data.cloud.CloudUserSummary
 import com.example.data.network.GithubUpdateChecker
 import com.example.data.network.SmartServiceEstimator
 import com.example.data.network.TgjuRateFetcher
@@ -24,6 +29,11 @@ import com.example.data.network.UpdateCheckResult
 import com.example.data.repository.AppRepository
 import com.example.util.Formatters
 import com.example.util.PersianDateUtils
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -126,6 +136,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val updateChecker = GithubUpdateChecker()
+    private val webDavClient = WebDavBackupClient()
+    private val cloudRepo by lazy { CloudBackupRepository(application) }
     val serviceEstimator = SmartServiceEstimator()
 
     private val _appThemeMode = MutableStateFlow(AppThemeMode.BINANCE)
@@ -136,6 +148,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
     val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
+
+    private val _cloudState = MutableStateFlow(CloudAccountUiState())
+    val cloudState: StateFlow<CloudAccountUiState> = _cloudState.asStateFlow()
+
+    private var profileJob: Job? = null
+    private var authListener: FirebaseAuth.AuthStateListener? = null
 
     private val _template = MutableStateFlow(InvoiceTemplate())
     val template: StateFlow<InvoiceTemplate> = _template.asStateFlow()
@@ -173,6 +191,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _appThemeMode.value = repository.appThemeMode.first()
             _githubRepoUrl.value = repository.githubRepoUrl.first()
+            val davUrl = settingsStore.webDavUrlFlow.first()
+            val davUser = settingsStore.webDavUsernameFlow.first()
+            val davSavePass = settingsStore.webDavSavePasswordFlow.first()
+            val davPass = settingsStore.webDavPasswordFlow.first()
+            val donateUrl = settingsStore.donateUrlFlow.first()
+            _cloudState.update {
+                it.copy(
+                    webDavUrl = davUrl,
+                    webDavUsername = davUser,
+                    webDavPassword = davPass,
+                    saveWebDavPassword = davSavePass,
+                    donateUrl = donateUrl
+                )
+            }
             val initialRate = repository.rateState.first()
             repository.upgradeDefaultServicesIfNeeded(initialRate.activeRateToman)
             val tpl = repository.template.first()
@@ -182,6 +214,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             if (initialRate.autoFetchOnStart) {
                 refreshRateFromTgju(silentOnError = true)
+            }
+        }
+        setupAuthObserver()
+    }
+
+    private fun setupAuthObserver() {
+        runCatching {
+            val auth = Firebase.auth
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                val user = firebaseAuth.currentUser
+                if (user != null) {
+                    val summary = CloudUserSummary(
+                        uid = user.uid,
+                        displayName = user.displayName ?: "کاربر FACToR",
+                        email = user.email,
+                        photoUrl = user.photoUrl?.toString()
+                    )
+                    _cloudState.update { it.copy(user = summary, errorMessage = null) }
+                    startProfileObservation(user.uid)
+                } else {
+                    profileJob?.cancel()
+                    profileJob = null
+                    _cloudState.update { it.copy(user = null, profile = null, isCloudBusy = false) }
+                }
+            }
+            authListener = listener
+            auth.addAuthStateListener(listener)
+        }
+    }
+
+    private fun startProfileObservation(uid: String) {
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            cloudRepo.ensureUserProfile()
+            try {
+                cloudRepo.observeProfile(uid).collect { profile ->
+                    _cloudState.update { it.copy(profile = profile) }
+                }
+            } catch (e: CancellationException) {
+                val fsErr = generateSequence<Throwable>(e) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null) throw e
+                _cloudState.update { it.copy(errorMessage = "خطا در دریافت وضعیت حساب آنلاین") }
+            } catch (e: Exception) {
+                _cloudState.update { it.copy(errorMessage = "خطا در ارتباط با حساب ابری") }
             }
         }
     }
@@ -201,6 +279,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         saveTemplateJob?.cancel()
+        profileJob?.cancel()
+        authListener?.let { listener ->
+            runCatching { Firebase.auth.removeAuthStateListener(listener) }
+        }
         super.onCleared()
     }
 
@@ -218,7 +300,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!silentOnError) {
                         val useFa = template.value.usePersianDigits
                         emitMessage(
-                            "نرخ دلار از tgju بروزرسانی شد: ${Formatters.formatToman(res.quote.rateToman, useFa, withUnit = true)}"
+                            "نرخ دلار بروزرسانی شد: ${Formatters.formatToman(res.quote.rateToman, useFa, withUnit = true)}"
                         )
                     }
                 }
@@ -360,6 +442,198 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emitMessage(
                 "پشتیبان بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} خدمت و تمام تنظیمات)"
             )
+        }
+    }
+
+    // ===== Online Account, Supporter License, Cloud Backup & WebDAV =====
+    fun setAuthBusy(busy: Boolean) {
+        _cloudState.update { it.copy(isAuthBusy = busy, errorMessage = if (busy) null else it.errorMessage) }
+    }
+
+    fun setCloudError(message: String) {
+        _cloudState.update { it.copy(errorMessage = message, statusMessage = null) }
+    }
+
+    fun onAuthSignedIn() {
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return
+        _cloudState.update {
+            it.copy(
+                user = CloudUserSummary(
+                    uid = user.uid,
+                    displayName = user.displayName ?: "کاربر FACToR",
+                    email = user.email,
+                    photoUrl = user.photoUrl?.toString()
+                ),
+                statusMessage = "با موفقیت وارد حساب Google شدید",
+                errorMessage = null
+            )
+        }
+        startProfileObservation(user.uid)
+    }
+
+    fun prepareForSignOut() {
+        profileJob?.cancel()
+        profileJob = null
+    }
+
+    fun onAuthSignedOut() {
+        _cloudState.update {
+            it.copy(
+                user = null,
+                profile = null,
+                isCloudBusy = false,
+                statusMessage = "از حساب خارج شدید",
+                errorMessage = null
+            )
+        }
+    }
+
+    fun saveDonateUrl(url: String) {
+        val clean = url.trim().ifBlank { CloudAccountUiState.DEFAULT_DONATE_URL }
+        _cloudState.update { it.copy(donateUrl = clean) }
+        viewModelScope.launch {
+            settingsStore.saveDonateUrl(clean)
+        }
+    }
+
+    fun redeemSupporterLicense(code: String) {
+        if (_cloudState.value.user == null) {
+            setCloudError("ابتدا با حساب Google وارد شوید تا کد به حساب شما متصل شود")
+            return
+        }
+        if (_cloudState.value.isCloudBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isCloudBusy = true, errorMessage = null, statusMessage = null) }
+            val result = cloudRepo.redeemLicenseCode(code)
+            result.onSuccess {
+                _cloudState.update {
+                    it.copy(
+                        isCloudBusy = false,
+                        statusMessage = "کد حامی با موفقیت فعال شد! سپاس از حمایت شما",
+                        errorMessage = null
+                    )
+                }
+                emitMessage("اشتراک حامی با موفقیت فعال شد")
+            }.onFailure { err ->
+                _cloudState.update {
+                    it.copy(
+                        isCloudBusy = false,
+                        errorMessage = err.message ?: "اعتبارسنجی کد لایسنس ناموفق بود"
+                    )
+                }
+            }
+        }
+    }
+
+    fun uploadCloudBackup() {
+        if (_cloudState.value.user == null) {
+            setCloudError("ابتدا با حساب Google وارد شوید")
+            return
+        }
+        if (_cloudState.value.isCloudBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isCloudBusy = true, errorMessage = null, statusMessage = null) }
+            val res = cloudRepo.uploadLatestBackup(
+                services = services.value,
+                template = _template.value,
+                themeMode = _appThemeMode.value,
+                rateState = rateState.value,
+                githubRepoUrl = _githubRepoUrl.value
+            )
+            res.onSuccess { count ->
+                val msg = "بکاپ ابری ذخیره شد (${Formatters.formatNumber(count, template.value.usePersianDigits)} خدمت)"
+                _cloudState.update { it.copy(isCloudBusy = false, statusMessage = msg, errorMessage = null) }
+                emitMessage(msg)
+            }.onFailure { err ->
+                _cloudState.update {
+                    it.copy(isCloudBusy = false, errorMessage = err.message ?: "ارسال بکاپ ابری ناموفق بود")
+                }
+            }
+        }
+    }
+
+    fun restoreCloudBackup() {
+        if (_cloudState.value.user == null) {
+            setCloudError("ابتدا با حساب Google وارد شوید")
+            return
+        }
+        if (_cloudState.value.isCloudBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isCloudBusy = true, errorMessage = null, statusMessage = null) }
+            val res = cloudRepo.downloadLatestBackup()
+            res.onSuccess { parsed ->
+                saveTemplateJob?.cancel()
+                _appThemeMode.value = parsed.themeMode
+                _githubRepoUrl.value = parsed.githubRepoUrl
+                _template.value = parsed.template
+                _templateResetVersion.update { it + 1 }
+                repository.applyImportedBackup(parsed)
+                val msg = "بکاپ ابری بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} خدمت)"
+                _cloudState.update { it.copy(isCloudBusy = false, statusMessage = msg, errorMessage = null) }
+                emitMessage(msg)
+            }.onFailure { err ->
+                _cloudState.update {
+                    it.copy(isCloudBusy = false, errorMessage = err.message ?: "بازیابی بکاپ ابری ناموفق بود")
+                }
+            }
+        }
+    }
+
+    fun saveWebDavConfig(url: String, username: String, password: String, savePassword: Boolean) {
+        _cloudState.update {
+            it.copy(
+                webDavUrl = url.trim(),
+                webDavUsername = username.trim(),
+                webDavPassword = password,
+                saveWebDavPassword = savePassword
+            )
+        }
+        viewModelScope.launch {
+            settingsStore.saveWebDavConfig(url, username, password, savePassword)
+        }
+    }
+
+    fun testWebDavConnection(url: String, username: String, password: String) {
+        if (_cloudState.value.isWebDavBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isWebDavBusy = true, errorMessage = null, statusMessage = null) }
+            val res = webDavClient.testConnection(WebDavConfig(url, username, password))
+            res.onSuccess { msg ->
+                _cloudState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+            }.onFailure { err ->
+                _cloudState.update { it.copy(isWebDavBusy = false, errorMessage = err.message ?: "خطا در اتصال WebDAV") }
+            }
+        }
+    }
+
+    fun uploadWebDavBackup(url: String, username: String, password: String) {
+        if (_cloudState.value.isWebDavBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isWebDavBusy = true, errorMessage = null, statusMessage = null) }
+            val json = buildBackupJson()
+            val res = webDavClient.uploadBackup(WebDavConfig(url, username, password), json)
+            res.onSuccess { msg ->
+                _cloudState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+                emitMessage(msg)
+            }.onFailure { err ->
+                _cloudState.update { it.copy(isWebDavBusy = false, errorMessage = err.message ?: "خطا در آپلود WebDAV") }
+            }
+        }
+    }
+
+    fun restoreWebDavBackup(url: String, username: String, password: String) {
+        if (_cloudState.value.isWebDavBusy) return
+        viewModelScope.launch {
+            _cloudState.update { it.copy(isWebDavBusy = true, errorMessage = null, statusMessage = null) }
+            val res = webDavClient.downloadBackup(WebDavConfig(url, username, password))
+            res.onSuccess { rawJson ->
+                importBackupJson(rawJson)
+                _cloudState.update {
+                    it.copy(isWebDavBusy = false, statusMessage = "بکاپ WebDAV دریافت و بازیابی شد")
+                }
+            }.onFailure { err ->
+                _cloudState.update { it.copy(isWebDavBusy = false, errorMessage = err.message ?: "خطا در دانلود از WebDAV") }
+            }
         }
     }
 

@@ -20,7 +20,7 @@ object AppTheme {
 }
 
 @Composable
-fun DollarFactorTheme(
+fun FactorTheme(
     themeMode: AppThemeMode = AppThemeMode.BINANCE,
     content: @Composable () -> Unit
 ) {

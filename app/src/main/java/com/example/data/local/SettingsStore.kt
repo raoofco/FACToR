@@ -32,6 +32,11 @@ class SettingsStore(private val context: Context) {
         val SERVICES_CATALOG_V3_SEEDED = booleanPreferencesKey("services_catalog_v3_seeded")
         val SERVICES_CATALOG_V4_SYNCED = booleanPreferencesKey("services_catalog_v4_synced")
         val GITHUB_REPO_URL = stringPreferencesKey("github_repo_url")
+        val WEBDAV_URL = stringPreferencesKey("webdav_url")
+        val WEBDAV_USERNAME = stringPreferencesKey("webdav_username")
+        val WEBDAV_PASSWORD = stringPreferencesKey("webdav_password")
+        val WEBDAV_SAVE_PASSWORD = booleanPreferencesKey("webdav_save_password")
+        val DONATE_URL = stringPreferencesKey("donate_url")
 
         val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
         val RATE_SOURCE = stringPreferencesKey("rate_source")
@@ -93,6 +98,17 @@ class SettingsStore(private val context: Context) {
             ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO
     }
 
+    val webDavUrlFlow: Flow<String> = context.dataStore.data.map { p -> p[Keys.WEBDAV_URL] ?: "" }
+    val webDavUsernameFlow: Flow<String> = context.dataStore.data.map { p -> p[Keys.WEBDAV_USERNAME] ?: "" }
+    val webDavSavePasswordFlow: Flow<Boolean> = context.dataStore.data.map { p -> p[Keys.WEBDAV_SAVE_PASSWORD] ?: false }
+    val webDavPasswordFlow: Flow<String> = context.dataStore.data.map { p ->
+        if (p[Keys.WEBDAV_SAVE_PASSWORD] == true) p[Keys.WEBDAV_PASSWORD] ?: "" else ""
+    }
+    val donateUrlFlow: Flow<String> = context.dataStore.data.map { p ->
+        p[Keys.DONATE_URL]?.takeIf { it.isNotBlank() }
+            ?: com.example.data.cloud.CloudAccountUiState.DEFAULT_DONATE_URL
+    }
+
     suspend fun saveAppThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { p ->
             p[Keys.APP_THEME_MODE] = mode.name
@@ -125,6 +141,27 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { p ->
             p[Keys.GITHUB_REPO_URL] = url.trim().ifBlank {
                 com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO
+            }
+        }
+    }
+
+    suspend fun saveWebDavConfig(url: String, username: String, password: String, savePassword: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.WEBDAV_URL] = url.trim()
+            p[Keys.WEBDAV_USERNAME] = username.trim()
+            p[Keys.WEBDAV_SAVE_PASSWORD] = savePassword
+            if (savePassword) {
+                p[Keys.WEBDAV_PASSWORD] = password
+            } else {
+                p.remove(Keys.WEBDAV_PASSWORD)
+            }
+        }
+    }
+
+    suspend fun saveDonateUrl(url: String) {
+        context.dataStore.edit { p ->
+            p[Keys.DONATE_URL] = url.trim().ifBlank {
+                com.example.data.cloud.CloudAccountUiState.DEFAULT_DONATE_URL
             }
         }
     }

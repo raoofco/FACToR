@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,6 +14,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -62,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -87,9 +91,48 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
+ * Responsive ease-out curve used for tab switching, dock indicator glide, and icon morphs.
+ */
+val EaseOutSnappy = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+/**
+ * Reusable icon morphing transition combining crisp ease-out scale, subtle rotation, and crossfade.
+ */
+@Composable
+fun MorphingIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = imageVector,
+        transitionSpec = {
+            (fadeIn(tween(150, easing = EaseOutSnappy)) +
+                scaleIn(tween(180, easing = EaseOutSnappy), initialScale = 0.66f)) togetherWith
+                (fadeOut(tween(90, easing = EaseOutSnappy)) +
+                    scaleOut(tween(110, easing = EaseOutSnappy), targetScale = 0.72f))
+        },
+        label = "morph_icon"
+    ) { icon ->
+        val rot by animateFloatAsState(
+            targetValue = 0f,
+            animationSpec = tween(180, easing = EaseOutSnappy),
+            label = "morph_icon_rot"
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier.graphicsLayer { rotationZ = rot }
+        )
+    }
+}
+
+/**
  * Theme-aware background canvas:
- * - Binance & FlClash: ultra-fast solid dark surface (zero idle GPU churn).
- * - iPhone Glass: subtle drifting ambient glass-reflection orbs behind frosted cards.
+ * - Binance, Flutter, Rust, React: ultra-fast solid dark surface (zero idle GPU churn).
+ * - SoftGlass: subtle drifting ambient glass-reflection orbs behind frosted cards.
  */
 @Composable
 fun AuroraAmbientBackground(modifier: Modifier = Modifier) {
@@ -185,9 +228,7 @@ fun AuroraAmbientBackground(modifier: Modifier = Modifier) {
 }
 
 /**
- * Theme-adaptive card surface.
- * Automatically mirrors Binance sharp flat cards, iPhone Liquid Glass frosted cards,
- * or FlClash 0.9.7 rounded Material You cards.
+ * Theme-adaptive card surface for all 5 FACToR themes.
  */
 @Composable
 fun OledCard(

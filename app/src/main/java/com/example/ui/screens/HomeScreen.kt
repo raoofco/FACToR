@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -16,10 +18,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -70,6 +75,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
@@ -79,15 +85,17 @@ import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.ui.components.AnimatedPriceText
+import com.example.ui.components.EaseOutSnappy
+import com.example.ui.components.MorphingIcon
 import com.example.ui.components.OledCard
-import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.RateSourcePill
-import com.example.ui.components.SegmentedPillSelector
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
+import com.example.ui.theme.UbuntuFamily
 import com.example.util.Formatters
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -137,7 +145,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "FACToR",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
                             color = p.textPrimary,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -669,52 +677,201 @@ private fun HeroRateCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SegmentedPillSelector(
-                options = listOf(RateSource.TGJU, RateSource.MANUAL),
-                selected = rateState.source,
-                onSelect = onSwitchSource,
-                labelProvider = { if (it == RateSource.TGJU) "خودکار (tgju)" else "نرخ دستی" },
-                testTagPrefix = "rate_source_toggle"
+            // Merged top rate-source selector with compact inverted-accent icon buttons (no tgju text here)
+            MergedRateSourceBar(
+                activeSource = rateState.source,
+                isRefreshing = rateState.isRefreshing,
+                spinAngle = spinAngle,
+                onSelectAuto = {
+                    if (rateState.source != RateSource.TGJU) onSwitchSource(RateSource.TGJU)
+                },
+                onRefreshAuto = {
+                    if (rateState.source != RateSource.TGJU) onSwitchSource(RateSource.TGJU)
+                    onRefreshTgju()
+                },
+                onOpenManual = onOpenManual
             )
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(12.dp))
+@Composable
+private fun MergedRateSourceBar(
+    activeSource: RateSource,
+    isRefreshing: Boolean,
+    spinAngle: Float,
+    onSelectAuto: () -> Unit,
+    onRefreshAuto: () -> Unit,
+    onOpenManual: () -> Unit
+) {
+    val p = AppTheme.palette
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val selectedIndex = if (activeSource == RateSource.TGJU) 0 else 1
+    val trackRadius = p.wellRadius + 3.dp
+    val thumbRadius = p.wellRadius
+    val trackShape = remember(trackRadius) { RoundedCornerShape(trackRadius) }
+    val thumbShape = remember(thumbRadius) { RoundedCornerShape(thumbRadius) }
 
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(trackShape)
+            .background(p.well, trackShape)
+            .border(1.dp, p.border, trackShape)
+            .padding(4.dp)
+    ) {
+        val segWidth = maxWidth / 2
+        val animatedIndex by animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = tween(durationMillis = 190, easing = EaseOutSnappy),
+            label = "merged_rate_seg_slide"
+        )
+
+        // Sliding active indicator
+        Box(
+            modifier = Modifier
+                .width(segWidth)
+                .fillMaxHeight()
+                .offset {
+                    val px = with(density) { segWidth.toPx() }
+                    IntOffset((animatedIndex * px).roundToInt(), 0)
+                }
+                .clip(thumbShape)
+                .background(
+                    if (p.mode == AppThemeMode.FLUTTER || p.mode == AppThemeMode.REACT) p.accentContainer
+                    else p.surfaceElevated,
+                    thumbShape
+                )
+                .border(
+                    1.dp,
+                    if (p.isGlass) Color.White.copy(alpha = 0.55f) else p.primary.copy(alpha = 0.48f),
+                    thumbShape
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Auto segment + compact inverted accent Refresh icon chip
+            val isAuto = selectedIndex == 0
+            val autoFg by animateColorAsState(
+                targetValue = if (isAuto) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
+                animationSpec = tween(160, easing = EaseOutSnappy),
+                label = "auto_seg_fg"
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(thumbShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        onSelectAuto()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    .padding(horizontal = 6.dp)
+                    .testTag("rate_source_toggle_0"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                YellowPrimaryButton(
-                    text = if (rateState.isRefreshing) "در حال دریافت..." else "بروزرسانی tgju",
-                    onClick = onRefreshTgju,
-                    enabled = !rateState.isRefreshing,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .rotate(if (rateState.isRefreshing) spinAngle else 0f)
-                        )
-                    },
-                    modifier = Modifier.weight(1.2f),
-                    testTag = "refresh_tgju_button"
+                Text(
+                    text = if (isRefreshing) "در حال دریافت" else "خودکار",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isAuto) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = autoFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
-                OledOutlinedButton(
-                    text = "ویرایش دستی",
-                    onClick = onOpenManual,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            tint = p.textPrimary,
-                            modifier = Modifier.size(18.dp)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isAuto) p.primary else p.surfaceHigher)
+                        .border(
+                            0.8.dp,
+                            if (isAuto) p.primary else p.border,
+                            RoundedCornerShape(8.dp)
                         )
-                    },
-                    borderColor = p.border,
-                    contentColor = p.textPrimary,
-                    modifier = Modifier.weight(1f),
-                    testTag = "manual_rate_button"
+                        .clickable(enabled = !isRefreshing) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRefreshAuto()
+                        }
+                        .testTag("refresh_tgju_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "بروزرسانی نرخ",
+                        tint = if (isAuto) p.onPrimary else p.primary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(if (isRefreshing) spinAngle else 0f)
+                    )
+                }
+            }
+
+            // Manual segment + compact inverted accent Edit icon chip
+            val isManual = selectedIndex == 1
+            val manualFg by animateColorAsState(
+                targetValue = if (isManual) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
+                animationSpec = tween(160, easing = EaseOutSnappy),
+                label = "manual_seg_fg"
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(thumbShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        onOpenManual()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    .padding(horizontal = 6.dp)
+                    .testTag("rate_source_toggle_1"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "نرخ دستی",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isManual) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = manualFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isManual) p.primary else p.surfaceHigher)
+                        .border(
+                            0.8.dp,
+                            if (isManual) p.primary else p.border,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenManual()
+                        }
+                        .testTag("manual_rate_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MorphingIcon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "ویرایش دستی نرخ",
+                        tint = if (isManual) p.onPrimary else p.primary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
         }
     }

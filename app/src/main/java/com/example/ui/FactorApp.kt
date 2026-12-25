@@ -2,7 +2,6 @@ package com.example.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,6 +15,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +68,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,16 +79,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.cloud.onGoogleSignInClicked
+import com.example.data.cloud.signOutGoogleAccount
 import com.example.data.model.AppThemeMode
 import com.example.ui.components.AuroraAmbientBackground
+import com.example.ui.components.EaseOutSnappy
+import com.example.ui.components.MorphingIcon
 import com.example.ui.components.skeuoHorizontalGroove
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InvoicePreviewScreen
@@ -93,6 +105,7 @@ import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.TemplateEditorScreen
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class NavDestination(
@@ -110,8 +123,12 @@ private val Destinations = listOf(
 )
 
 @Composable
-fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
+fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val p = AppTheme.palette
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     val rateState by viewModel.rateState.collectAsStateWithLifecycle()
     val services by viewModel.services.collectAsStateWithLifecycle()
     val template by viewModel.template.collectAsStateWithLifecycle()
@@ -119,14 +136,18 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
     val appThemeMode by viewModel.appThemeMode.collectAsStateWithLifecycle()
     val githubRepoUrl by viewModel.githubRepoUrl.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val cloudState by viewModel.cloudState.collectAsStateWithLifecycle()
     val invoices by viewModel.invoices.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val previewTarget by viewModel.previewTarget.collectAsStateWithLifecycle()
 
+    val currentTabState by rememberUpdatedState(activeTab)
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
     val snackbarHostState = remember { SnackbarHostState() }
-    val activeUndoState = remember { androidx.compose.runtime.mutableStateOf<SnackbarEvent?>(null) }
+    val activeUndoState = remember { mutableStateOf<SnackbarEvent?>(null) }
     LaunchedEffect(Unit) {
         viewModel.snackbar.collect { event ->
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -147,6 +168,16 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
     }
     val cartCount = remember(draft.items) { draft.items.sumOf { it.quantity } }
 
+    // Instant, snappy tab selector: mutates active tab BEFORE emitting a subtle non-blocking tap cue
+    val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic) {
+        { tab ->
+            if (tab != currentTabState) {
+                viewModel.selectTab(tab)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         AuroraAmbientBackground()
 
@@ -155,9 +186,9 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
         AnimatedContent(
             targetState = previewTarget != null,
             transitionSpec = {
-                (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                    scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
-                    (fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.98f))
+                (fadeIn(tween(190, easing = EaseOutSnappy)) +
+                    scaleIn(tween(190, easing = EaseOutSnappy), initialScale = 0.965f)) togetherWith
+                    (fadeOut(tween(140, easing = EaseOutSnappy)) + scaleOut(tween(140), targetScale = 0.985f))
             },
             label = "preview_overlay_anim"
         ) { showingPreview ->
@@ -193,8 +224,8 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .background(if (showUndoArrow) p.primary else Color.Transparent)
                                                 .clickable {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     data.performAction()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 .testTag("snackbar_undo_button"),
@@ -233,12 +264,7 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                 activeTab = activeTab,
                                 cartCount = cartCount,
                                 usePersianDigits = template.usePersianDigits,
-                                onSelectTab = { tab ->
-                                    if (tab != activeTab) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.selectTab(tab)
-                                    }
-                                }
+                                onSelectTab = selectTabSnappy
                             )
                         }
                     }
@@ -260,14 +286,12 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                     val selected = activeTab == dest.tab
                                     NavigationRailItem(
                                         selected = selected,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            viewModel.selectTab(dest.tab)
-                                        },
+                                        onClick = { selectTabSnappy(dest.tab) },
                                         icon = {
-                                            Icon(
+                                            MorphingIcon(
                                                 imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                contentDescription = dest.label
+                                                contentDescription = dest.label,
+                                                tint = if (selected) p.primary else p.textSecondary
                                             )
                                         },
                                         label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
@@ -284,10 +308,69 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                             }
                         }
 
+                        // Directional Safe-Zone horizontal swipe container between adjacent tabs (RTL aware)
+                        val edgeSafePx = with(density) { 24.dp.toPx() }
+                        val verticalLockPx = with(density) { 14.dp.toPx() }
+                        val swipeTriggerPx = with(density) { 60.dp.toPx() }
+
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .testTag("tab_swipe_container")
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Initial
+                                        )
+                                        val startX = down.position.x
+                                        val startY = down.position.y
+                                        val containerWidth = size.width.toFloat()
+
+                                        // Edge safe zone: never fight Android system back gestures
+                                        if (startX < edgeSafePx || startX > containerWidth - edgeSafePx) {
+                                            return@awaitEachGesture
+                                        }
+
+                                        var lockedVertical = false
+                                        var triggered = false
+
+                                        while (true) {
+                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) break
+
+                                            val dx = change.position.x - startX
+                                            val dy = change.position.y - startY
+                                            val absDx = abs(dx)
+                                            val absDy = abs(dy)
+
+                                            if (lockedVertical || triggered) continue
+
+                                            // Lock out horizontal tab switching if vertical scrolling starts first
+                                            if (absDy > verticalLockPx && absDy > absDx * 0.85f) {
+                                                lockedVertical = true
+                                                continue
+                                            }
+
+                                            // Require clear horizontal dominance & minimum swipe distance
+                                            if (absDx > swipeTriggerPx && absDx > absDy * 1.9f) {
+                                                val tabs = AppTab.entries
+                                                val idx = tabs.indexOf(currentTabState)
+                                                // In RTL Persian layout: index 0 is rightmost, index 3 is leftmost.
+                                                // Swiping finger LEFT (dx < 0) goes to next tab (idx + 1).
+                                                // Swiping finger RIGHT (dx > 0) returns to previous tab (idx - 1).
+                                                val targetIdx = if (dx < 0f) idx + 1 else idx - 1
+                                                if (targetIdx in tabs.indices) {
+                                                    selectTabSnappy(tabs[targetIdx])
+                                                    triggered = true
+                                                    change.consume()
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                             contentAlignment = Alignment.TopCenter
                         ) {
                             AnimatedContent(
@@ -295,15 +378,15 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                 transitionSpec = {
                                     val forward = targetState.ordinal >= initialState.ordinal
                                     val enterOffset: (Int) -> Int = { fullWidth ->
-                                        if (forward) -fullWidth / 12 else fullWidth / 12
+                                        if (forward) -fullWidth / 14 else fullWidth / 14
                                     }
                                     val exitOffset: (Int) -> Int = { fullWidth ->
-                                        if (forward) fullWidth / 14 else -fullWidth / 14
+                                        if (forward) fullWidth / 18 else -fullWidth / 18
                                     }
-                                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                        slideInHorizontally(tween(240, easing = FastOutSlowInEasing), enterOffset)) togetherWith
-                                        (fadeOut(tween(150)) +
-                                            slideOutHorizontally(tween(180), exitOffset))
+                                    (fadeIn(tween(155, easing = EaseOutSnappy)) +
+                                        slideInHorizontally(tween(175, easing = EaseOutSnappy), enterOffset)) togetherWith
+                                        (fadeOut(tween(110, easing = EaseOutSnappy)) +
+                                            slideOutHorizontally(tween(125, easing = EaseOutSnappy), exitOffset))
                                 },
                                 label = "tab_content",
                                 modifier = Modifier
@@ -320,8 +403,8 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSwitchToTgju = viewModel::switchToTgjuSource,
                                         onSetManualRate = viewModel::setManualRate,
                                         onAddServiceToCart = { viewModel.addServiceToDraft(it) },
-                                        onOpenInvoices = { viewModel.selectTab(AppTab.INVOICES) },
-                                        onOpenServices = { viewModel.selectTab(AppTab.SERVICES) }
+                                        onOpenInvoices = { selectTabSnappy(AppTab.INVOICES) },
+                                        onOpenServices = { selectTabSnappy(AppTab.SERVICES) }
                                     )
 
                                     AppTab.SERVICES -> ServicesScreen(
@@ -361,6 +444,7 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         rateState = rateState,
                                         githubRepoUrl = githubRepoUrl,
                                         updateState = updateState,
+                                        cloudState = cloudState,
                                         onSelectTheme = viewModel::setAppThemeMode,
                                         onUpdateTemplate = viewModel::updateTemplate,
                                         onSetAutoFetch = viewModel::setAutoFetchOnStart,
@@ -368,6 +452,41 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
                                         onCheckForUpdate = viewModel::checkForGithubUpdate,
                                         onBuildBackupJson = viewModel::buildBackupJson,
                                         onImportBackupJson = viewModel::importBackupJson,
+                                        onSignInGoogle = {
+                                            viewModel.setAuthBusy(true)
+                                            onGoogleSignInClicked(
+                                                context = context,
+                                                credentialManager = credentialManager,
+                                                scope = scope,
+                                                onAuthSuccess = {
+                                                    viewModel.setAuthBusy(false)
+                                                    viewModel.onAuthSignedIn()
+                                                },
+                                                onAuthError = { msg ->
+                                                    viewModel.setAuthBusy(false)
+                                                    viewModel.setCloudError(msg)
+                                                },
+                                                onAuthCancelled = {
+                                                    viewModel.setAuthBusy(false)
+                                                }
+                                            )
+                                        },
+                                        onSignOutGoogle = {
+                                            viewModel.prepareForSignOut()
+                                            signOutGoogleAccount(
+                                                credentialManager = credentialManager,
+                                                scope = scope,
+                                                onComplete = { viewModel.onAuthSignedOut() }
+                                            )
+                                        },
+                                        onRedeemLicense = viewModel::redeemSupporterLicense,
+                                        onSaveDonateUrl = viewModel::saveDonateUrl,
+                                        onUploadCloudBackup = viewModel::uploadCloudBackup,
+                                        onRestoreCloudBackup = viewModel::restoreCloudBackup,
+                                        onSaveWebDavConfig = viewModel::saveWebDavConfig,
+                                        onTestWebDav = viewModel::testWebDavConnection,
+                                        onUploadWebDav = viewModel::uploadWebDavBackup,
+                                        onRestoreWebDav = viewModel::restoreWebDavBackup,
                                         onOpenSamplePreview = viewModel::openSampleTemplatePreview,
                                         onResetDefaults = viewModel::resetTemplateToDefaults
                                     )
@@ -382,10 +501,8 @@ fun DollarFactorApp(viewModel: MainViewModel = viewModel()) {
 }
 
 /**
- * Distinct bottom navigation style per theme:
- * - BINANCE & RUST: Full-width docked flat bar with sharp top hairline & active pill.
- * - SOFT_GLASS: Floating milky frosted glass pill dock with luminous specular rim.
- * - FLUTTER & REACT: Clean Material 3 dark floating bar with rounded capsule indicator.
+ * Distinct bottom navigation bar with Ease-Out gliding indicator, morphing icons,
+ * and instant snappy tab selection.
  */
 @Composable
 private fun ThemeAwareBottomDock(
@@ -446,11 +563,11 @@ private fun ThemeAwareBottomDock(
             val itemWidth = maxWidth / Destinations.size
             val animatedIdx by animateFloatAsState(
                 targetValue = activeIdx.toFloat(),
-                animationSpec = spring(stiffness = 460f, dampingRatio = 0.78f),
+                animationSpec = tween(durationMillis = 190, easing = EaseOutSnappy),
                 label = "dock_slide"
             )
 
-            // Active gliding indicator
+            // Active gliding indicator (pure Ease-Out)
             if (!isFloating) {
                 Box(
                     modifier = Modifier
@@ -488,14 +605,14 @@ private fun ThemeAwareBottomDock(
                     val interactionSource = remember { MutableInteractionSource() }
                     val pressed by interactionSource.collectIsPressedAsState()
                     val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.90f else 1f,
-                        animationSpec = spring(stiffness = 700f, dampingRatio = 0.6f),
+                        targetValue = if (pressed) 0.92f else 1f,
+                        animationSpec = spring(stiffness = 850f, dampingRatio = 0.7f),
                         label = "dock_item_scale"
                     )
                     val activeTint = if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary
                     val tint by animateColorAsState(
                         targetValue = if (selected) activeTint else p.textSecondary,
-                        animationSpec = tween(180),
+                        animationSpec = tween(150, easing = EaseOutSnappy),
                         label = "dock_tint"
                     )
 
@@ -534,7 +651,7 @@ private fun ThemeAwareBottomDock(
                                         }
                                     }
                                 ) {
-                                    Icon(
+                                    MorphingIcon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                         contentDescription = dest.label,
                                         tint = tint,
@@ -542,7 +659,7 @@ private fun ThemeAwareBottomDock(
                                     )
                                 }
                             } else {
-                                Icon(
+                                MorphingIcon(
                                     imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                     contentDescription = dest.label,
                                     tint = tint,
