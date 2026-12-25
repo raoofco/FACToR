@@ -1,0 +1,184 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.FontScalePreset
+import com.example.data.model.HeaderStyle
+import com.example.data.model.InvoiceTemplate
+import com.example.data.model.PaperSize
+import com.example.data.model.PdfTheme
+import com.example.data.model.RateSource
+import com.example.data.model.RateState
+import com.example.data.model.RoundingMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dollarfactor_prefs")
+
+class SettingsStore(private val context: Context) {
+
+    private object Keys {
+        val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
+        val RATE_SOURCE = stringPreferencesKey("rate_source")
+        val TGJU_LAST_RATE = longPreferencesKey("tgju_last_rate")
+        val TGJU_HIGH = longPreferencesKey("tgju_high")
+        val TGJU_LOW = longPreferencesKey("tgju_low")
+        val TGJU_CHANGE = longPreferencesKey("tgju_change")
+        val TGJU_CHANGE_PERCENT = stringPreferencesKey("tgju_change_percent")
+        val TGJU_UPDATED_TIME = stringPreferencesKey("tgju_updated_time")
+        val TGJU_FETCHED_AT = longPreferencesKey("tgju_fetched_at")
+        val AUTO_FETCH_ON_START = booleanPreferencesKey("auto_fetch_on_start")
+
+        val BUSINESS_NAME = stringPreferencesKey("tpl_business_name")
+        val BUSINESS_SUBTITLE = stringPreferencesKey("tpl_business_subtitle")
+        val BUSINESS_PHONE = stringPreferencesKey("tpl_business_phone")
+        val BUSINESS_ADDRESS = stringPreferencesKey("tpl_business_address")
+        val ECONOMIC_CODE = stringPreferencesKey("tpl_economic_code")
+        val INVOICE_PREFIX = stringPreferencesKey("tpl_invoice_prefix")
+        val NEXT_INVOICE_NUMBER = intPreferencesKey("tpl_next_invoice_number")
+        val FOOTER_NOTE = stringPreferencesKey("tpl_footer_note")
+        val DEFAULT_PAPER_SIZE = stringPreferencesKey("tpl_paper_size")
+        val ACCENT_COLOR_HEX = longPreferencesKey("tpl_accent_color")
+        val HEADER_STYLE = stringPreferencesKey("tpl_header_style")
+        val FONT_SCALE = stringPreferencesKey("tpl_font_scale")
+        val PDF_THEME = stringPreferencesKey("tpl_pdf_theme")
+        val SHOW_USD_PRICES = booleanPreferencesKey("tpl_show_usd_prices")
+        val SHOW_USD_RATE = booleanPreferencesKey("tpl_show_usd_rate")
+        val SHOW_DISCOUNT_TAX = booleanPreferencesKey("tpl_show_discount_tax")
+        val SHOW_DESCRIPTIONS = booleanPreferencesKey("tpl_show_descriptions")
+        val SHOW_SIGNATURE = booleanPreferencesKey("tpl_show_signature")
+        val SHOW_BORDERS = booleanPreferencesKey("tpl_show_borders")
+        val USE_PERSIAN_DIGITS = booleanPreferencesKey("tpl_use_persian_digits")
+        val DEFAULT_TAX_PERCENT = doublePreferencesKey("tpl_default_tax_percent")
+        val ROUNDING_MODE = stringPreferencesKey("tpl_rounding_mode")
+    }
+
+    val rateStateFlow: Flow<RateState> = context.dataStore.data.map { p ->
+        RateState(
+            activeRateToman = p[Keys.ACTIVE_RATE] ?: 82_000L,
+            source = RateSource.fromName(p[Keys.RATE_SOURCE] ?: RateSource.MANUAL.name),
+            tgjuLastRateToman = p[Keys.TGJU_LAST_RATE],
+            tgjuHighToman = p[Keys.TGJU_HIGH],
+            tgjuLowToman = p[Keys.TGJU_LOW],
+            tgjuChangeToman = p[Keys.TGJU_CHANGE],
+            tgjuChangePercent = p[Keys.TGJU_CHANGE_PERCENT],
+            tgjuUpdatedTime = p[Keys.TGJU_UPDATED_TIME],
+            tgjuFetchedAtMillis = p[Keys.TGJU_FETCHED_AT],
+            autoFetchOnStart = p[Keys.AUTO_FETCH_ON_START] ?: true
+        )
+    }
+
+    val templateFlow: Flow<InvoiceTemplate> = context.dataStore.data.map { p ->
+        val default = InvoiceTemplate()
+        InvoiceTemplate(
+            businessName = p[Keys.BUSINESS_NAME] ?: default.businessName,
+            businessSubtitle = p[Keys.BUSINESS_SUBTITLE] ?: default.businessSubtitle,
+            businessPhone = p[Keys.BUSINESS_PHONE] ?: default.businessPhone,
+            businessAddress = p[Keys.BUSINESS_ADDRESS] ?: default.businessAddress,
+            economicCode = p[Keys.ECONOMIC_CODE] ?: default.economicCode,
+            invoicePrefix = p[Keys.INVOICE_PREFIX] ?: default.invoicePrefix,
+            nextInvoiceNumber = p[Keys.NEXT_INVOICE_NUMBER] ?: default.nextInvoiceNumber,
+            footerNote = p[Keys.FOOTER_NOTE] ?: default.footerNote,
+            defaultPaperSize = PaperSize.fromName(p[Keys.DEFAULT_PAPER_SIZE] ?: default.defaultPaperSize.name),
+            accentColorHex = p[Keys.ACCENT_COLOR_HEX] ?: default.accentColorHex,
+            headerStyle = HeaderStyle.fromName(p[Keys.HEADER_STYLE] ?: default.headerStyle.name),
+            fontScalePreset = FontScalePreset.fromName(p[Keys.FONT_SCALE] ?: default.fontScalePreset.name),
+            pdfTheme = PdfTheme.fromName(p[Keys.PDF_THEME] ?: default.pdfTheme.name),
+            showUsdPrices = p[Keys.SHOW_USD_PRICES] ?: default.showUsdPrices,
+            showUsdRate = p[Keys.SHOW_USD_RATE] ?: default.showUsdRate,
+            showDiscountAndTax = p[Keys.SHOW_DISCOUNT_TAX] ?: default.showDiscountAndTax,
+            showItemDescriptions = p[Keys.SHOW_DESCRIPTIONS] ?: default.showItemDescriptions,
+            showSignatureBox = p[Keys.SHOW_SIGNATURE] ?: default.showSignatureBox,
+            showTableBorders = p[Keys.SHOW_BORDERS] ?: default.showTableBorders,
+            usePersianDigits = p[Keys.USE_PERSIAN_DIGITS] ?: default.usePersianDigits,
+            defaultTaxPercent = p[Keys.DEFAULT_TAX_PERCENT] ?: default.defaultTaxPercent,
+            roundingMode = RoundingMode.fromName(p[Keys.ROUNDING_MODE] ?: default.roundingMode.name)
+        )
+    }
+
+    suspend fun saveManualRate(rateToman: Long) {
+        context.dataStore.edit { p ->
+            p[Keys.ACTIVE_RATE] = rateToman.coerceAtLeast(1L)
+            p[Keys.RATE_SOURCE] = RateSource.MANUAL.name
+        }
+    }
+
+    suspend fun switchToTgjuRateIfAvailable() {
+        context.dataStore.edit { p ->
+            val lastTgju = p[Keys.TGJU_LAST_RATE]
+            if (lastTgju != null && lastTgju > 0L) {
+                p[Keys.ACTIVE_RATE] = lastTgju
+                p[Keys.RATE_SOURCE] = RateSource.TGJU.name
+            }
+        }
+    }
+
+    suspend fun saveTgjuRate(
+        rateToman: Long,
+        highToman: Long?,
+        lowToman: Long?,
+        changeToman: Long?,
+        changePercent: String?,
+        updatedTime: String?
+    ) {
+        context.dataStore.edit { p ->
+            p[Keys.ACTIVE_RATE] = rateToman
+            p[Keys.RATE_SOURCE] = RateSource.TGJU.name
+            p[Keys.TGJU_LAST_RATE] = rateToman
+            highToman?.let { p[Keys.TGJU_HIGH] = it } ?: p.remove(Keys.TGJU_HIGH)
+            lowToman?.let { p[Keys.TGJU_LOW] = it } ?: p.remove(Keys.TGJU_LOW)
+            changeToman?.let { p[Keys.TGJU_CHANGE] = it } ?: p.remove(Keys.TGJU_CHANGE)
+            changePercent?.let { p[Keys.TGJU_CHANGE_PERCENT] = it } ?: p.remove(Keys.TGJU_CHANGE_PERCENT)
+            updatedTime?.let { p[Keys.TGJU_UPDATED_TIME] = it } ?: p.remove(Keys.TGJU_UPDATED_TIME)
+            p[Keys.TGJU_FETCHED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setAutoFetchOnStart(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.AUTO_FETCH_ON_START] = enabled
+        }
+    }
+
+    suspend fun saveTemplate(template: InvoiceTemplate) {
+        context.dataStore.edit { p ->
+            p[Keys.BUSINESS_NAME] = template.businessName
+            p[Keys.BUSINESS_SUBTITLE] = template.businessSubtitle
+            p[Keys.BUSINESS_PHONE] = template.businessPhone
+            p[Keys.BUSINESS_ADDRESS] = template.businessAddress
+            p[Keys.ECONOMIC_CODE] = template.economicCode
+            p[Keys.INVOICE_PREFIX] = template.invoicePrefix
+            p[Keys.NEXT_INVOICE_NUMBER] = template.nextInvoiceNumber.coerceAtLeast(1)
+            p[Keys.FOOTER_NOTE] = template.footerNote
+            p[Keys.DEFAULT_PAPER_SIZE] = template.defaultPaperSize.name
+            p[Keys.ACCENT_COLOR_HEX] = template.accentColorHex
+            p[Keys.HEADER_STYLE] = template.headerStyle.name
+            p[Keys.FONT_SCALE] = template.fontScalePreset.name
+            p[Keys.PDF_THEME] = template.pdfTheme.name
+            p[Keys.SHOW_USD_PRICES] = template.showUsdPrices
+            p[Keys.SHOW_USD_RATE] = template.showUsdRate
+            p[Keys.SHOW_DISCOUNT_TAX] = template.showDiscountAndTax
+            p[Keys.SHOW_DESCRIPTIONS] = template.showItemDescriptions
+            p[Keys.SHOW_SIGNATURE] = template.showSignatureBox
+            p[Keys.SHOW_BORDERS] = template.showTableBorders
+            p[Keys.USE_PERSIAN_DIGITS] = template.usePersianDigits
+            p[Keys.DEFAULT_TAX_PERCENT] = template.defaultTaxPercent
+            p[Keys.ROUNDING_MODE] = template.roundingMode.name
+        }
+    }
+
+    suspend fun incrementInvoiceNumber() {
+        context.dataStore.edit { p ->
+            val current = p[Keys.NEXT_INVOICE_NUMBER] ?: 1001
+            p[Keys.NEXT_INVOICE_NUMBER] = current + 1
+        }
+    }
+}

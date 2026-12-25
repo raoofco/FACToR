@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">دلارفاکتور</string>
+    <string name="nav_home">نرخ و خدمات</string>
+    <string name="nav_services">مدیریت خدمات</string>
+    <string name="nav_invoices">فاکتور</string>
+    <string name="nav_template">قالب فاکتور</string>
+    <string name="provider_authority" translatable="false">com.aistudio.dollarfactor.qvkzpm.fileprovider</string>
+</resources>

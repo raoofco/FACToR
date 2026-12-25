@@ -1,0 +1,524 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.AppDatabase
+import com.example.data.local.SettingsStore
+import com.example.data.model.DraftInvoiceItem
+import com.example.data.model.InvoiceEntity
+import com.example.data.model.InvoiceItemEntity
+import com.example.data.model.InvoiceTemplate
+import com.example.data.model.InvoiceWithItems
+import com.example.data.model.PaperSize
+import com.example.data.model.RateSource
+import com.example.data.model.RateState
+import com.example.data.model.ServiceEntity
+import com.example.data.network.TgjuRateFetcher
+import com.example.data.network.TgjuResult
+import com.example.data.repository.AppRepository
+import com.example.util.Formatters
+import com.example.util.PersianDateUtils
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.roundToLong
+
+enum class AppTab(val label: String) {
+    HOME("نرخ و خدمات"),
+    SERVICES("خدمات"),
+    INVOICES("فاکتور"),
+    TEMPLATE("قالب")
+}
+
+data class InvoiceDraftState(
+    val editingInvoiceId: Long? = null,
+    val invoiceNumberOverride: String? = null,
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val customerAddress: String = "",
+    val paperSize: PaperSize = PaperSize.A4,
+    val discountPercent: Double = 0.0,
+    val discountFixedToman: Long = 0L,
+    val taxPercent: Double = 0.0,
+    val useCustomTax: Boolean = false,
+    val notes: String = "",
+    val items: List<DraftInvoiceItem> = emptyList()
+)
+
+data class ComputedDraftTotals(
+    val items: List<InvoiceItemEntity>,
+    val subtotalToman: Long,
+    val discountAmountToman: Long,
+    val taxAmountToman: Long,
+    val totalToman: Long,
+    val effectiveTaxPercent: Double
+)
+
+data class PreviewTarget(
+    val invoice: InvoiceEntity,
+    val items: List<InvoiceItemEntity>,
+    val paperSize: PaperSize,
+    val isDraft: Boolean,
+    val isSample: Boolean = false
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = AppDatabase.getInstance(application)
+    private val settingsStore = SettingsStore(application)
+    private val repository = AppRepository(
+        serviceDao = database.serviceDao(),
+        invoiceDao = database.invoiceDao(),
+        settingsStore = settingsStore,
+        tgjuFetcher = TgjuRateFetcher()
+    )
+
+    private val _isRefreshing = MutableStateFlow(false)
+    private val _lastError = MutableStateFlow<String?>(null)
+
+    val rateState: StateFlow<RateState> = combine(
+        repository.rateState,
+        _isRefreshing,
+        _lastError
+    ) { persisted, refreshing, err ->
+        persisted.copy(isRefreshing = refreshing, lastError = err)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = RateState()
+    )
+
+    val services: StateFlow<List<ServiceEntity>> = repository.services.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val template: StateFlow<InvoiceTemplate> = repository.template.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = InvoiceTemplate()
+    )
+
+    val invoices: StateFlow<List<InvoiceWithItems>> = repository.invoices.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    private val _activeTab = MutableStateFlow(AppTab.HOME)
+    val activeTab: StateFlow<AppTab> = _activeTab.asStateFlow()
+
+    private val _draft = MutableStateFlow(InvoiceDraftState())
+    val draft: StateFlow<InvoiceDraftState> = _draft.asStateFlow()
+
+    private val _previewTarget = MutableStateFlow<PreviewTarget?>(null)
+    val previewTarget: StateFlow<PreviewTarget?> = _previewTarget.asStateFlow()
+
+    private val _snackbar = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val snackbar: SharedFlow<String> = _snackbar.asSharedFlow()
+
+    private var nextDraftLocalId = 1L
+
+    init {
+        viewModelScope.launch {
+            val tpl = repository.template.first()
+            _draft.update { it.copy(paperSize = tpl.defaultPaperSize, taxPercent = tpl.defaultTaxPercent) }
+
+            val initialRate = repository.rateState.first()
+            if (initialRate.autoFetchOnStart) {
+                refreshRateFromTgju(silentOnError = true)
+            }
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _activeTab.value = tab
+    }
+
+    fun refreshRateFromTgju(silentOnError: Boolean = false) {
+        if (_isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            _lastError.value = null
+            when (val res = repository.refreshFromTgju()) {
+                is TgjuResult.Success -> {
+                    if (!silentOnError) {
+                        val useFa = template.value.usePersianDigits
+                        _snackbar.emit(
+                            "نرخ دلار از tgju بروزرسانی شد: ${Formatters.formatToman(res.quote.rateToman, useFa, withUnit = true)}"
+                        )
+                    }
+                }
+                is TgjuResult.Error -> {
+                    _lastError.value = res.message
+                    if (!silentOnError) {
+                        _snackbar.emit(res.message)
+                    }
+                }
+            }
+            _isRefreshing.value = false
+        }
+    }
+
+    fun setManualRate(rateToman: Long) {
+        if (rateToman <= 0L) return
+        viewModelScope.launch {
+            repository.setManualRate(rateToman)
+            _lastError.value = null
+            val useFa = template.value.usePersianDigits
+            _snackbar.emit("نرخ دستی ثبت شد: ${Formatters.formatToman(rateToman, useFa, withUnit = true)}")
+        }
+    }
+
+    fun switchToTgjuSource() {
+        val current = rateState.value
+        if (current.tgjuLastRateToman != null && current.tgjuLastRateToman > 0L) {
+            viewModelScope.launch {
+                repository.useLastTgjuRate()
+            }
+        } else {
+            refreshRateFromTgju()
+        }
+    }
+
+    fun setAutoFetchOnStart(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoFetchOnStart(enabled)
+        }
+    }
+
+    fun clearRateError() {
+        _lastError.value = null
+    }
+
+    // ===== Services CRUD =====
+    fun saveService(service: ServiceEntity) {
+        viewModelScope.launch {
+            repository.saveService(service)
+            _snackbar.emit(if (service.id == 0L) "خدمت جدید اضافه شد" else "خدمت ویرایش شد")
+        }
+    }
+
+    fun deleteService(service: ServiceEntity) {
+        viewModelScope.launch {
+            repository.deleteService(service)
+            _snackbar.emit("«${service.name}» حذف شد")
+        }
+    }
+
+    // ===== Template =====
+    fun updateTemplate(transform: (InvoiceTemplate) -> InvoiceTemplate) {
+        val updated = transform(template.value)
+        viewModelScope.launch {
+            repository.saveTemplate(updated)
+        }
+    }
+
+    fun resetTemplateToDefaults() {
+        viewModelScope.launch {
+            repository.saveTemplate(InvoiceTemplate())
+            _snackbar.emit("قالب فاکتور به حالت پیش‌فرض بازنشانی شد")
+        }
+    }
+
+    // ===== Draft Invoice Builder =====
+    fun addServiceToDraft(service: ServiceEntity, navigateToast: Boolean = true) {
+        _draft.update { d ->
+            val existing = d.items.firstOrNull { it.serviceId == service.id }
+            val updatedItems = if (existing != null) {
+                d.items.map {
+                    if (it.localId == existing.localId) it.copy(quantity = it.quantity + 1) else it
+                }
+            } else {
+                d.items + DraftInvoiceItem(
+                    localId = nextDraftLocalId++,
+                    serviceId = service.id,
+                    title = service.name,
+                    description = service.description,
+                    unit = service.unit,
+                    usdUnitPrice = service.usdPrice,
+                    quantity = 1
+                )
+            }
+            d.copy(items = updatedItems)
+        }
+        if (navigateToast) {
+            _snackbar.tryEmit("«${service.name}» به فاکتور اضافه شد")
+        }
+    }
+
+    fun addCustomItemToDraft(
+        title: String,
+        description: String,
+        unit: String,
+        usdUnitPrice: Double,
+        customTomanUnitPrice: Long?,
+        quantity: Int
+    ) {
+        _draft.update { d ->
+            d.copy(
+                items = d.items + DraftInvoiceItem(
+                    localId = nextDraftLocalId++,
+                    title = title.trim(),
+                    description = description.trim(),
+                    unit = unit.trim().ifBlank { "عدد" },
+                    usdUnitPrice = usdUnitPrice,
+                    customTomanUnitPrice = customTomanUnitPrice,
+                    quantity = quantity.coerceAtLeast(1)
+                )
+            )
+        }
+    }
+
+    fun updateDraftItemQuantity(localId: Long, quantity: Int) {
+        _draft.update { d ->
+            if (quantity <= 0) {
+                d.copy(items = d.items.filterNot { it.localId == localId })
+            } else {
+                d.copy(items = d.items.map { if (it.localId == localId) it.copy(quantity = quantity) else it })
+            }
+        }
+    }
+
+    fun updateDraftItemPricing(localId: Long, usdPrice: Double, customToman: Long?) {
+        _draft.update { d ->
+            d.copy(
+                items = d.items.map {
+                    if (it.localId == localId) it.copy(usdUnitPrice = usdPrice, customTomanUnitPrice = customToman)
+                    else it
+                }
+            )
+        }
+    }
+
+    fun removeDraftItem(localId: Long) {
+        _draft.update { d -> d.copy(items = d.items.filterNot { it.localId == localId }) }
+    }
+
+    fun updateDraftMeta(transform: (InvoiceDraftState) -> InvoiceDraftState) {
+        _draft.update(transform)
+    }
+
+    fun clearDraft() {
+        val tpl = template.value
+        _draft.value = InvoiceDraftState(
+            paperSize = tpl.defaultPaperSize,
+            taxPercent = tpl.defaultTaxPercent
+        )
+    }
+
+    fun computeDraftTotals(
+        draftState: InvoiceDraftState = _draft.value,
+        rateToman: Long = rateState.value.activeRateToman,
+        tpl: InvoiceTemplate = template.value
+    ): ComputedDraftTotals {
+        val convertedItems = draftState.items.map { item ->
+            val unitToman = item.customTomanUnitPrice ?: Formatters.convertUsdToToman(
+                usd = item.usdUnitPrice,
+                usdRateToman = rateToman,
+                rounding = tpl.roundingMode
+            )
+            val lineTotal = unitToman * item.quantity.toLong()
+            InvoiceItemEntity(
+                invoiceId = 0L,
+                title = item.title,
+                description = item.description,
+                unit = item.unit,
+                usdUnitPrice = item.usdUnitPrice,
+                tomanUnitPrice = unitToman,
+                quantity = item.quantity,
+                lineTotalToman = lineTotal
+            )
+        }
+        val subtotal = convertedItems.sumOf { it.lineTotalToman }
+        val percentDisc = ((subtotal * draftState.discountPercent) / 100.0).roundToLong()
+        val discountAmount = (percentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
+        val afterDiscount = (subtotal - discountAmount).coerceAtLeast(0L)
+        val effTax = if (draftState.useCustomTax) draftState.taxPercent else tpl.defaultTaxPercent
+        val taxAmount = ((afterDiscount * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
+        val total = Formatters.roundToman(afterDiscount + taxAmount, tpl.roundingMode)
+        return ComputedDraftTotals(
+            items = convertedItems,
+            subtotalToman = subtotal,
+            discountAmountToman = discountAmount,
+            taxAmountToman = taxAmount,
+            totalToman = total,
+            effectiveTaxPercent = effTax
+        )
+    }
+
+    fun openDraftPreview() {
+        val d = _draft.value
+        if (d.items.isEmpty()) {
+            _snackbar.tryEmit("ابتدا حداقل یک خدمت یا آیتم به فاکتور اضافه کنید")
+            return
+        }
+        val tpl = template.value
+        val rate = rateState.value
+        val computed = computeDraftTotals(d, rate.activeRateToman, tpl)
+        val invNum = d.invoiceNumberOverride ?: "${tpl.invoicePrefix}${tpl.nextInvoiceNumber}"
+        val entity = InvoiceEntity(
+            id = d.editingInvoiceId ?: 0L,
+            invoiceNumber = invNum,
+            customerName = d.customerName.trim(),
+            customerPhone = d.customerPhone.trim(),
+            customerAddress = d.customerAddress.trim(),
+            jalaliDate = PersianDateUtils.todayJalali(usePersianDigits = false),
+            usdRateToman = rate.activeRateToman,
+            rateSource = if (rate.source == RateSource.TGJU) "TGJU" else "دستی",
+            paperSize = d.paperSize.name,
+            discountPercent = d.discountPercent,
+            discountFixedToman = d.discountFixedToman,
+            taxPercent = computed.effectiveTaxPercent,
+            subtotalToman = computed.subtotalToman,
+            discountAmountToman = computed.discountAmountToman,
+            taxAmountToman = computed.taxAmountToman,
+            totalToman = computed.totalToman,
+            notes = d.notes.trim()
+        )
+        _previewTarget.value = PreviewTarget(
+            invoice = entity,
+            items = computed.items,
+            paperSize = d.paperSize,
+            isDraft = true
+        )
+    }
+
+    fun savePreviewTargetToHistory() {
+        val target = _previewTarget.value ?: return
+        if (!target.isDraft || target.isSample) return
+        viewModelScope.launch {
+            val isNew = target.invoice.id == 0L
+            val savedId = repository.saveInvoice(
+                invoice = target.invoice.copy(paperSize = target.paperSize.name),
+                items = target.items,
+                incrementCounter = isNew
+            )
+            _previewTarget.value = target.copy(
+                invoice = target.invoice.copy(id = savedId, paperSize = target.paperSize.name),
+                isDraft = false
+            )
+            clearDraft()
+            _snackbar.emit("فاکتور با موفقیت در تاریخچه ذخیره شد")
+        }
+    }
+
+    fun openHistoryInvoicePreview(record: InvoiceWithItems) {
+        _previewTarget.value = PreviewTarget(
+            invoice = record.invoice,
+            items = record.items,
+            paperSize = PaperSize.fromName(record.invoice.paperSize),
+            isDraft = false
+        )
+    }
+
+    fun openSampleTemplatePreview() {
+        val tpl = template.value
+        val rate = rateState.value.activeRateToman
+        val sampleItems = listOf(
+            InvoiceItemEntity(
+                invoiceId = 0L,
+                title = "طراحی رابط کاربری اپلیکیشن",
+                description = "طراحی مدرن و واکنش‌گرا",
+                unit = "صفحه",
+                usdUnitPrice = 35.0,
+                tomanUnitPrice = Formatters.convertUsdToToman(35.0, rate, tpl.roundingMode),
+                quantity = 2,
+                lineTotalToman = Formatters.convertUsdToToman(35.0, rate, tpl.roundingMode) * 2
+            ),
+            InvoiceItemEntity(
+                invoiceId = 0L,
+                title = "راه‌اندازی سرور و دیپلوی",
+                description = "نصب گواهی SSL و بکاپ خودکار",
+                unit = "پروژه",
+                usdUnitPrice = 65.0,
+                tomanUnitPrice = Formatters.convertUsdToToman(65.0, rate, tpl.roundingMode),
+                quantity = 1,
+                lineTotalToman = Formatters.convertUsdToToman(65.0, rate, tpl.roundingMode)
+            )
+        )
+        val sub = sampleItems.sumOf { it.lineTotalToman }
+        val tax = ((sub * tpl.defaultTaxPercent) / 100.0).roundToLong()
+        val sampleInvoice = InvoiceEntity(
+            invoiceNumber = "${tpl.invoicePrefix}${tpl.nextInvoiceNumber}",
+            customerName = "شرکت نمونه پارس",
+            customerPhone = "021-88001234",
+            customerAddress = "تهران، بلوار میرداماد",
+            jalaliDate = PersianDateUtils.todayJalali(usePersianDigits = false),
+            usdRateToman = rate,
+            rateSource = if (rateState.value.source == RateSource.TGJU) "TGJU" else "دستی",
+            paperSize = tpl.defaultPaperSize.name,
+            discountPercent = 0.0,
+            discountFixedToman = 0L,
+            taxPercent = tpl.defaultTaxPercent,
+            subtotalToman = sub,
+            discountAmountToman = 0L,
+            taxAmountToman = tax,
+            totalToman = sub + tax,
+            notes = "این یک پیش‌نمایش نمونه برای بررسی قالب فاکتور است."
+        )
+        _previewTarget.value = PreviewTarget(
+            invoice = sampleInvoice,
+            items = sampleItems,
+            paperSize = tpl.defaultPaperSize,
+            isDraft = false,
+            isSample = true
+        )
+    }
+
+    fun updatePreviewPaperSize(paperSize: PaperSize) {
+        _previewTarget.update { target ->
+            target?.copy(paperSize = paperSize)
+        }
+    }
+
+    fun closePreview() {
+        _previewTarget.value = null
+    }
+
+    fun duplicateInvoiceToDraft(record: InvoiceWithItems) {
+        val draftItems = record.items.map {
+            DraftInvoiceItem(
+                localId = nextDraftLocalId++,
+                title = it.title,
+                description = it.description,
+                unit = it.unit,
+                usdUnitPrice = it.usdUnitPrice,
+                customTomanUnitPrice = if (it.usdUnitPrice <= 0.0) it.tomanUnitPrice else null,
+                quantity = it.quantity
+            )
+        }
+        _draft.value = InvoiceDraftState(
+            customerName = record.invoice.customerName,
+            customerPhone = record.invoice.customerPhone,
+            customerAddress = record.invoice.customerAddress,
+            paperSize = PaperSize.fromName(record.invoice.paperSize),
+            discountPercent = record.invoice.discountPercent,
+            discountFixedToman = record.invoice.discountFixedToman,
+            taxPercent = record.invoice.taxPercent,
+            useCustomTax = true,
+            notes = record.invoice.notes,
+            items = draftItems
+        )
+        _activeTab.value = AppTab.INVOICES
+        _snackbar.tryEmit("فاکتور در پیش‌نویس جدید کپی شد")
+    }
+
+    fun deleteInvoice(id: Long) {
+        viewModelScope.launch {
+            repository.deleteInvoice(id)
+            _snackbar.emit("فاکتور از تاریخچه حذف شد")
+        }
+    }
+}
