@@ -478,9 +478,6 @@ fun InvoicesScreen(
                             var discPctText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (draft.discountPercent > 0) draft.discountPercent.toString().removeSuffix(".0") else "")
                             }
-                            var discFixedText by remember(draft.editingInvoiceId) {
-                                mutableStateOf(if (draft.discountFixedToman > 0) draft.discountFixedToman.toString() else "")
-                            }
                             var taxText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (totals.effectiveTaxPercent > 0) totals.effectiveTaxPercent.toString().removeSuffix(".0") else "")
                             }
@@ -525,7 +522,7 @@ fun InvoicesScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "رند کردن قیمت‌ها به بالا تا ۵۰ هزار تومان و گرد کردن مانده پس از تخفیف به نفع مشتری",
+                                            text = "رند کردن خدمات به بالا تا ۵۰ هزار و کسر همان مابه‌التفاوت به‌عنوان تخفیف • مبلغ نهایی رند به ۱۰ هزار بالا",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = p.textSecondary
                                         )
@@ -586,20 +583,6 @@ fun InvoicesScreen(
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier.weight(1f)
-                                    )
-                                    OutlinedTextField(
-                                        value = discFixedText,
-                                        onValueChange = { v ->
-                                            val clean = Formatters.sanitizeNumberInput(v)
-                                            discFixedText = clean
-                                            onUpdateDraftMeta { it.copy(discountFixedToman = clean.toLongOrNull() ?: 0L) }
-                                        },
-                                        label = { Text("تخفیف ثابت") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        shape = RoundedCornerShape(p.wellRadius),
-                                        colors = oledTextFieldColors(),
-                                        modifier = Modifier.weight(1.3f)
                                     )
                                     OutlinedTextField(
                                         value = taxText,
@@ -741,7 +724,7 @@ fun InvoicesScreen(
                             )
                         }
                         YellowPrimaryButton(
-                            text = "پیش‌نمایش PDF",
+                            text = "خروجی فاکتور",
                             enabled = draft.items.isNotEmpty(),
                             onClick = onOpenPreview,
                             icon = {
@@ -757,7 +740,7 @@ fun InvoicesScreen(
             if (invoices.isEmpty()) {
                 EmptyInvoiceArtwork(
                     title = "هنوز فاکتوری ذخیره نشده",
-                    subtitle = "پس از ساخت فاکتور و ذخیره در پیش‌نمایش PDF، همه فاکتورها اینجا نگهداری می‌شوند.",
+                    subtitle = "پس از ساخت فاکتور و ذخیره در پیش‌نمایش، همه فاکتورها اینجا نگهداری می‌شوند.",
                     actionButton = {
                         YellowPrimaryButton(
                             text = "صدور اولین فاکتور",

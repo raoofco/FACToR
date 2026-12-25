@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -50,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -76,7 +78,9 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
+import com.example.ui.components.CategoryManagerBottomSheet
 import com.example.ui.components.EmptyInvoiceArtwork
+import com.example.ui.components.LuxuryAddServiceKey
 import com.example.ui.components.OledCard
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
@@ -90,13 +94,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun ServicesScreen(
     services: List<ServiceEntity>,
+    customCategories: List<String>,
     rateState: RateState,
     template: InvoiceTemplate,
     serviceEstimator: SmartServiceEstimator,
     onSaveService: (ServiceEntity) -> Unit,
     onDeleteService: (ServiceEntity) -> Unit,
+    onAddCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
+    onDeleteCategory: (String) -> Unit,
     onAddServiceToCart: (ServiceEntity) -> Unit,
+    plusSpinAnimationEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
@@ -106,10 +114,14 @@ fun ServicesScreen(
     var selectedCategory by remember { mutableStateOf("همه") }
     var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showCategoryManager by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ServiceEntity?>(null) }
 
-    val categories = remember(services) {
-        listOf("همه") + services.map { it.category }.filter { it.isNotBlank() }.distinct()
+    val categories = remember(services, customCategories) {
+        listOf("همه") + (services.map { it.category } + customCategories)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != "همه" }
+            .distinct()
     }
 
     val filtered = remember(services, query, selectedCategory) {
@@ -185,17 +197,43 @@ fun ServicesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
+                // Top bar: "مدیریت دسته‌ها" button on top-right (RTL Start) + rate badge on left
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "مدیریت خدمات دلاری",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = p.textPrimary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showCategoryManager = true
+                        },
+                        shape = RoundedCornerShape(p.wellRadius),
+                        color = p.accentContainer,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, p.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("manage_categories_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Category,
+                                contentDescription = "مدیریت دسته‌ها",
+                                tint = p.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "مدیریت دسته‌ها",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                     Text(
                         text = "دلار: ${Formatters.formatToman(rateState.activeRateToman, useFa)}",
                         style = MaterialTheme.typography.labelSmall,
@@ -206,6 +244,15 @@ fun ServicesScreen(
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "مدیریت خدمات",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.ExtraBold
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -369,20 +416,14 @@ fun ServicesScreen(
                                     }
                                 }
 
-                                SkeuoSquareActionKey(
+                                LuxuryAddServiceKey(
                                     onClick = { onAddServiceToCart(service) },
+                                    animateEnabled = plusSpinAnimationEnabled,
                                     contentDescription = "افزودن به فاکتور",
-                                    isPrimaryYellow = true,
                                     sizeDp = 28.dp,
+                                    iconSizeDp = 17.dp,
                                     testTag = "add_service_to_cart_${service.id}"
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "افزودن به فاکتور",
-                                        tint = p.onPrimary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                )
                                 SkeuoSquareActionKey(
                                     onClick = {
                                         editingService = service
@@ -422,9 +463,28 @@ fun ServicesScreen(
         }
     }
 
+    if (showCategoryManager) {
+        CategoryManagerBottomSheet(
+            services = services,
+            customCategories = customCategories,
+            usePersianDigits = useFa,
+            onAddCategory = onAddCategory,
+            onRenameCategory = { oldName, newName ->
+                onRenameCategory(oldName, newName)
+                if (selectedCategory == oldName) selectedCategory = newName
+            },
+            onDeleteCategory = { catName ->
+                onDeleteCategory(catName)
+                if (selectedCategory == catName) selectedCategory = "همه"
+            },
+            onDismiss = { showCategoryManager = false }
+        )
+    }
+
     if (showEditor) {
-        val allCategories = remember(services) {
+        val allCategories = remember(services, customCategories) {
             (listOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی") +
+                customCategories +
                 services.map { it.category }.filter { it.isNotBlank() } +
                 listOf("عمومی")).distinct()
         }
@@ -528,12 +588,12 @@ private fun ServiceEditorBottomSheet(
     val dollarLitUp = name.trim().length >= 2
     val dollarBgColor by animateColorAsState(
         targetValue = if (dollarLitUp) p.primary else p.well,
-        animationSpec = tween(220),
+        animationSpec = tween(85),
         label = "dollar_btn_bg"
     )
     val dollarTintColor by animateColorAsState(
         targetValue = if (dollarLitUp) p.onPrimary else p.textTertiary,
-        animationSpec = tween(220),
+        animationSpec = tween(85),
         label = "dollar_btn_tint"
     )
     val pulseTransition = rememberInfiniteTransition(label = "dollar_glow")

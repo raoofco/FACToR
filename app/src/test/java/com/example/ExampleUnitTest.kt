@@ -80,6 +80,15 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun ceilTo10k_roundsUpCorrectly() {
+        assertEquals(0L, Formatters.ceilTo10k(0L))
+        assertEquals(10_000L, Formatters.ceilTo10k(1L))
+        assertEquals(10_000L, Formatters.ceilTo10k(10_000L))
+        assertEquals(120_000L, Formatters.ceilTo10k(110_500L))
+        assertEquals(250_000L, Formatters.ceilTo10k(249_999L))
+    }
+
+    @Test
     fun remainderTo50kCustomerFavor_floorsAbove50kOnly() {
         assertEquals(10_000L, Formatters.remainderTo50kCustomerFavor(110_000L))
         assertEquals(30_000L, Formatters.remainderTo50kCustomerFavor(180_000L))
@@ -193,6 +202,22 @@ class ExampleUnitTest {
         org.junit.Assert.assertTrue(checker.isNewerVersion("1.0.1", "1.0"))
         org.junit.Assert.assertFalse(checker.isNewerVersion("v1.0.0", "1.0"))
         org.junit.Assert.assertFalse(checker.isNewerVersion("0.9.9", "1.0"))
+    }
+
+    @Test
+    fun invoiceExportHelper_mapsSliderParamsAndFormatsFileSize() {
+        val (lowQ, lowScale) = com.example.pdf.InvoiceExportHelper.sliderToJpegParams(0f)
+        val (midQ, midScale) = com.example.pdf.InvoiceExportHelper.sliderToJpegParams(0.65f)
+        val (highQ, highScale) = com.example.pdf.InvoiceExportHelper.sliderToJpegParams(1f)
+
+        org.junit.Assert.assertTrue(lowQ < midQ && midQ < highQ)
+        org.junit.Assert.assertTrue(lowScale < 0.7f)
+        assertEquals(1f, midScale, 0.001f)
+        assertEquals(1f, highScale, 0.001f)
+
+        assertEquals("512 B", com.example.pdf.InvoiceExportHelper.formatFileSize(512L, false))
+        assertEquals("200 KB", com.example.pdf.InvoiceExportHelper.formatFileSize(200L * 1024L, false))
+        assertEquals("1.50 MB", com.example.pdf.InvoiceExportHelper.formatFileSize((1.5 * 1024 * 1024).toLong(), false))
     }
 }
 

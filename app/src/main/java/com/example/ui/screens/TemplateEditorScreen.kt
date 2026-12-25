@@ -3,8 +3,11 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -59,10 +64,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -101,6 +109,7 @@ import com.example.ui.theme.AppTheme
 import com.example.ui.theme.UbuntuFamily
 import com.example.ui.theme.paletteForMode
 import com.example.util.Formatters
+import java.io.File
 
 @Composable
 fun TemplateEditorScreen(
@@ -114,6 +123,10 @@ fun TemplateEditorScreen(
     onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
+    plusSpinAnimationEnabled: Boolean = true,
+    onSetPlusSpinAnimation: (Boolean) -> Unit = {},
+    swipeDismissToastEnabled: Boolean = true,
+    onSetSwipeDismissToast: (Boolean) -> Unit = {},
     onSaveGithubRepoUrl: (String) -> Unit,
     onCheckForUpdate: (String) -> Unit,
     onBuildBackupJson: () -> String,
@@ -130,6 +143,8 @@ fun TemplateEditorScreen(
     onRestoreWebDav: (String, String, String) -> Unit,
     onOpenSamplePreview: () -> Unit,
     onResetDefaults: () -> Unit,
+    onSaveBusinessLogo: (Uri) -> Unit = {},
+    onClearBusinessLogo: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -172,6 +187,14 @@ fun TemplateEditorScreen(
             }
         }
     }
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onSaveBusinessLogo(uri)
+        }
+    }
+
     // Sync numeric text fields ONLY on initial load / explicit reset / invoice counter bump
     var defaultTaxText by remember(resetVersion) {
         mutableStateOf(if (template.defaultTaxPercent > 0.0) template.defaultTaxPercent.toString().removeSuffix(".0") else "")
@@ -267,185 +290,125 @@ fun TemplateEditorScreen(
             }
         }
 
-        // Live Mini A4/A5 Template Preview
-        item {
-            OledCard(contentPadding = PaddingValues(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "پیش‌نمایش زنده (${template.defaultPaperSize.label})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = p.textPrimary
-                    )
-                    Surface(
-                        onClick = onOpenSamplePreview,
-                        shape = RoundedCornerShape(10.dp),
-                        color = p.primary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(15.dp))
-                            Text(
-                                "پیش‌نمایش واقعی",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = p.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiveMiniInvoicePreview(
-                        template = template,
-                        rateToman = rateState.activeRateToman,
-                        modifier = Modifier
-                            .fillMaxWidth(if (template.defaultPaperSize == PaperSize.A4) 0.88f else 0.72f)
-                            .aspectRatio(
-                                if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
-                            )
-                    )
-                }
-            }
-        }
-
-        // Visual & Paper Settings
-        item {
-            OledCard(contentPadding = PaddingValues(14.dp)) {
-                Text("ظاهر و صفحه‌بندی PDF", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text("اندازه پیش‌فرض کاغذ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                Spacer(modifier = Modifier.height(6.dp))
-                SegmentedPillSelector(
-                    options = PaperSize.entries,
-                    selected = template.defaultPaperSize,
-                    onSelect = { size -> onUpdateTemplate { it.copy(defaultPaperSize = size) } },
-                    labelProvider = { "برگه ${it.label}" },
-                    testTagPrefix = "tpl_paper"
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("تم خروجی PDF", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                Spacer(modifier = Modifier.height(6.dp))
-                SegmentedPillSelector(
-                    options = PdfTheme.entries,
-                    selected = template.pdfTheme,
-                    onSelect = { theme -> onUpdateTemplate { it.copy(pdfTheme = theme) } },
-                    labelProvider = { it.label },
-                    testTagPrefix = "tpl_theme"
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("سبک سربرگ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                Spacer(modifier = Modifier.height(6.dp))
-                SegmentedPillSelector(
-                    options = HeaderStyle.entries,
-                    selected = template.headerStyle,
-                    onSelect = { hs -> onUpdateTemplate { it.copy(headerStyle = hs) } },
-                    labelProvider = { it.label },
-                    testTagPrefix = "tpl_header"
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("اندازه فونت فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                Spacer(modifier = Modifier.height(6.dp))
-                SegmentedPillSelector(
-                    options = FontScalePreset.entries,
-                    selected = template.fontScalePreset,
-                    onSelect = { fp -> onUpdateTemplate { it.copy(fontScalePreset = fp) } },
-                    labelProvider = { it.label },
-                    testTagPrefix = "tpl_font"
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text("رنگ تاکیدی فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    InvoiceAccentPalette.forEach { option ->
-                        val isSelected = template.accentColorHex == option.hex
-                        val baseColor = Color(option.hex)
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .drawBehind {
-                                    drawCircle(
-                                        color = Color.Black.copy(alpha = 0.55f),
-                                        center = Offset(size.width / 2f, size.height / 2f + 2.dp.toPx()),
-                                        radius = size.minDimension * 0.46f
-                                    )
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color(
-                                                    red = (baseColor.red * 1.25f).coerceAtMost(1f),
-                                                    green = (baseColor.green * 1.25f).coerceAtMost(1f),
-                                                    blue = (baseColor.blue * 1.25f).coerceAtMost(1f),
-                                                    alpha = 1f
-                                                ),
-                                                baseColor,
-                                                Color(
-                                                    red = (baseColor.red * 0.65f).coerceAtLeast(0f),
-                                                    green = (baseColor.green * 0.65f).coerceAtLeast(0f),
-                                                    blue = (baseColor.blue * 0.65f).coerceAtLeast(0f),
-                                                    alpha = 1f
-                                                )
-                                            ),
-                                            center = Offset(size.width * 0.35f, size.height * 0.3f),
-                                            radius = size.minDimension * 0.65f
-                                        ),
-                                        radius = size.minDimension * 0.44f
-                                    )
-                                }
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) Color.White else p.border,
-                                    shape = CircleShape
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onUpdateTemplate { it.copy(accentColorHex = option.hex) }
-                                }
-                                .testTag("accent_${option.hex}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = option.name,
-                                    tint = if (option.hex == 0xFFD99B00L) Color.Black else Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Seller & Business Info ("اطلاعات فروشگاه شما")
+        // Seller & Business Info ("اطلاعات فروشگاه شما") — grouped with Logo & 2x2 Contact Icons
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("اطلاعات فروشگاه شما", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Business Logo Picker & Toggle (zero-permission Android Photo Picker)
+                    val logoFile = remember(template.businessLogoPath) {
+                        template.businessLogoPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+                    }
+                    TemplateSwitchRow("نمایش لوگوی فروشگاه در فاکتور", template.showBusinessLogo) { v ->
+                        onUpdateTemplate { it.copy(showBusinessLogo = v) }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .skeuoRecessedWell(cornerRadius = p.wellRadius)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(p.surfaceElevated)
+                                .border(1.dp, if (logoFile != null) p.primary.copy(alpha = 0.6f) else p.border, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (logoFile != null) {
+                                SubcomposeAsyncImage(
+                                    model = logoFile,
+                                    contentDescription = "لوگوی فروشگاه",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = "لوگوی انتخاب نشده",
+                                    tint = p.textTertiary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (logoFile != null) "لوگوی انتخاب‌شده آماده نمایش است" else "افزودن لوگو برای نمایش در سربرگ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (logoFile != null) "برای تغییر یا حذف از دکمه‌های روبه‌رو استفاده کنید" else "فرمت پیشنهادی: PNG یا JPG مربع",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                logoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = p.primary,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("pick_business_logo_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = if (logoFile != null) "تغییر" else "انتخاب",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.onPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (logoFile != null) {
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onClearBusinessLogo()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = p.surfaceElevated,
+                                border = BorderStroke(1.dp, p.danger.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("clear_business_logo_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "حذف لوگو",
+                                        tint = p.danger,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = p.border)
+
                     TemplateSwitchRow("نمایش نام فروشگاه / شرکت", template.showBusinessName) { v ->
                         onUpdateTemplate { it.copy(showBusinessName = v) }
                     }
@@ -480,7 +443,7 @@ fun TemplateEditorScreen(
                         onUpdateTemplate { it.copy(showBusinessPhone = v) }
                     }
                     AnimatedVisibility(visible = template.showBusinessPhone) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = template.businessPhone,
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessPhone = v) } },
@@ -493,32 +456,56 @@ fun TemplateEditorScreen(
                                     .fillMaxWidth()
                                     .testTag("tpl_business_phone_input")
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "لوگوهای کنار شماره تماس",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = p.textSecondary
                             )
-                            BrandIconToggleRow(
-                                iconContent = { alpha -> PhoneBrandIcon(size = 26.dp, alpha = alpha) },
-                                title = "لوگوی تلفن کنار شماره",
-                                checked = template.showPhoneIcon
-                            ) { v -> onUpdateTemplate { it.copy(showPhoneIcon = v) } }
-                            BrandIconToggleRow(
-                                iconContent = { alpha -> SmsBrandIcon(size = 26.dp, alpha = alpha) },
-                                title = "لوگوی پیامک (SMS) کنار شماره",
-                                checked = template.showSmsIcon
-                            ) { v -> onUpdateTemplate { it.copy(showSmsIcon = v) } }
-                            BrandIconToggleRow(
-                                iconContent = { alpha -> WhatsappBrandIcon(size = 26.dp, alpha = alpha) },
-                                title = "لوگوی واتساپ کنار شماره",
-                                checked = template.showWhatsappIcon
-                            ) { v -> onUpdateTemplate { it.copy(showWhatsappIcon = v) } }
-                            BrandIconToggleRow(
-                                iconContent = { alpha -> TelegramBrandIcon(size = 26.dp, alpha = alpha) },
-                                title = "لوگوی تلگرام کنار شماره",
-                                checked = template.showTelegramIcon
-                            ) { v -> onUpdateTemplate { it.copy(showTelegramIcon = v) } }
+                            // 2-column × 2-row icon-only toggle grid (no text labels next to icons)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ContactIconOnlyTile(
+                                        checked = template.showPhoneIcon,
+                                        contentDescription = "تلفن",
+                                        activeColor = Color(0xFF16A34A),
+                                        onToggle = { onUpdateTemplate { it.copy(showPhoneIcon = !it.showPhoneIcon) } },
+                                        testTag = "contact_toggle_phone",
+                                        modifier = Modifier.weight(1f)
+                                    ) { alpha -> PhoneBrandIcon(size = 28.dp, alpha = alpha) }
+                                    ContactIconOnlyTile(
+                                        checked = template.showSmsIcon,
+                                        contentDescription = "پیامک",
+                                        activeColor = Color(0xFF2563EB),
+                                        onToggle = { onUpdateTemplate { it.copy(showSmsIcon = !it.showSmsIcon) } },
+                                        testTag = "contact_toggle_sms",
+                                        modifier = Modifier.weight(1f)
+                                    ) { alpha -> SmsBrandIcon(size = 28.dp, alpha = alpha) }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ContactIconOnlyTile(
+                                        checked = template.showWhatsappIcon,
+                                        contentDescription = "واتساپ",
+                                        activeColor = Color(0xFF25D366),
+                                        onToggle = { onUpdateTemplate { it.copy(showWhatsappIcon = !it.showWhatsappIcon) } },
+                                        testTag = "contact_toggle_whatsapp",
+                                        modifier = Modifier.weight(1f)
+                                    ) { alpha -> WhatsappBrandIcon(size = 28.dp, alpha = alpha) }
+                                    ContactIconOnlyTile(
+                                        checked = template.showTelegramIcon,
+                                        contentDescription = "تلگرام",
+                                        activeColor = Color(0xFF26A5E4),
+                                        onToggle = { onUpdateTemplate { it.copy(showTelegramIcon = !it.showTelegramIcon) } },
+                                        testTag = "contact_toggle_telegram",
+                                        modifier = Modifier.weight(1f)
+                                    ) { alpha -> TelegramBrandIcon(size = 28.dp, alpha = alpha) }
+                                }
+                            }
                         }
                     }
 
@@ -603,14 +590,146 @@ fun TemplateEditorScreen(
             }
         }
 
-        // Field Visibility & Calculation Toggles
+        // Live Mini A4/A5 Template Preview
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "پیش‌نمایش زنده (${template.defaultPaperSize.label})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = p.textPrimary
+                    )
+                    Surface(
+                        onClick = onOpenSamplePreview,
+                        shape = RoundedCornerShape(10.dp),
+                        color = p.primary
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(15.dp))
+                            Text(
+                                "پیش‌نمایش واقعی",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiveMiniInvoicePreview(
+                        template = template,
+                        rateToman = rateState.activeRateToman,
+                        modifier = Modifier
+                            .fillMaxWidth(if (template.defaultPaperSize == PaperSize.A4) 0.88f else 0.72f)
+                            .aspectRatio(
+                                if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
+                            )
+                    )
+                }
+            }
+        }
+
+        // Visual & Paper Settings + Modern Paper-Textured Accent Swatches
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Text("ظاهر و صفحه‌بندی فاکتور", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("اندازه پیش‌فرض کاغذ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedPillSelector(
+                    options = PaperSize.entries,
+                    selected = template.defaultPaperSize,
+                    onSelect = { size -> onUpdateTemplate { it.copy(defaultPaperSize = size) } },
+                    labelProvider = { "برگه ${it.label}" },
+                    testTagPrefix = "tpl_paper"
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("تم خروجی فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedPillSelector(
+                    options = PdfTheme.entries,
+                    selected = template.pdfTheme,
+                    onSelect = { theme -> onUpdateTemplate { it.copy(pdfTheme = theme) } },
+                    labelProvider = { it.label },
+                    testTagPrefix = "tpl_theme"
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("سبک سربرگ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedPillSelector(
+                    options = HeaderStyle.entries,
+                    selected = template.headerStyle,
+                    onSelect = { hs -> onUpdateTemplate { it.copy(headerStyle = hs) } },
+                    labelProvider = { it.label },
+                    testTagPrefix = "tpl_header"
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("اندازه فونت فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedPillSelector(
+                    options = FontScalePreset.entries,
+                    selected = template.fontScalePreset,
+                    onSelect = { fp -> onUpdateTemplate { it.copy(fontScalePreset = fp) } },
+                    labelProvider = { it.label },
+                    testTagPrefix = "tpl_font"
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text("رنگ تاکیدی فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    InvoiceAccentPalette.forEachIndexed { idx, option ->
+                        val isSelected = template.accentColorHex == option.hex
+                        PaperTexturedAccentSwatch(
+                            baseColor = Color(option.hex),
+                            isSelected = isSelected,
+                            contentDescription = option.name,
+                            seedOffset = idx * 97 + 13,
+                            darkCheck = option.hex == 0xFFD99B00L,
+                            unselectedBorder = p.border,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateTemplate { it.copy(accentColorHex = option.hex) }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("accent_${option.hex}")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Invoice Display & Calculation Settings
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("اجزای فاکتور و محاسبات", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "به‌صورت پیش‌فرض موارد دلاری در فاکتور مشتری مخفی هستند و می‌توانید در صفحه پیش‌نمایش PDF هم موقتاً آن‌ها را روشن کنید.",
+                    text = "به‌صورت پیش‌فرض موارد دلاری در فاکتور مشتری مخفی هستند و می‌توانید در صفحه پیش‌نمایش هم موقتاً آن‌ها را روشن کنید.",
                     style = MaterialTheme.typography.labelSmall,
                     color = p.textSecondary
                 )
@@ -641,10 +760,6 @@ fun TemplateEditorScreen(
                 HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش اعداد فارسی", template.usePersianDigits) { v ->
                     onUpdateTemplate { it.copy(usePersianDigits = v) }
-                }
-                HorizontalDivider(color = p.border)
-                TemplateSwitchRow("بروزرسانی خودکار از TGJU هنگام بازشدن", rateState.autoFetchOnStart) { v ->
-                    onSetAutoFetch(v)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -677,9 +792,28 @@ fun TemplateEditorScreen(
             }
         }
 
+        // App Behavior & Animations Card
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Text("رفتار برنامه و انیمیشن‌ها", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                TemplateSwitchRow("بروزرسانی خودکار از TGJU هنگام بازشدن", rateState.autoFetchOnStart) { v ->
+                    onSetAutoFetch(v)
+                }
+                HorizontalDivider(color = p.border)
+                TemplateSwitchRow("انیمیشن چرخش لاستیکی دکمه افزودن (+)", plusSpinAnimationEnabled) { v ->
+                    onSetPlusSpinAnimation(v)
+                }
+                HorizontalDivider(color = p.border)
+                TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت (۳ ثانیه)", swipeDismissToastEnabled) { v ->
+                    onSetSwipeDismissToast(v)
+                }
+            }
+        }
+
         item {
             YellowPrimaryButton(
-                text = "مشاهده خروجی واقعی PDF (${template.defaultPaperSize.label})",
+                text = "مشاهده خروجی واقعی (${template.defaultPaperSize.label})",
                 onClick = onOpenSamplePreview,
                 icon = {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -925,21 +1059,7 @@ fun TemplateEditorScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Configurable GitHub repo URL + Update Check
-                OutlinedTextField(
-                    value = repoDraft,
-                    onValueChange = { v ->
-                        repoDraft = v
-                        onSaveGithubRepoUrl(v)
-                    },
-                    label = { Text("آدرس مخزن گیت‌هاب برای آپدیت") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(p.wellRadius),
-                    colors = oledTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
+                // Update Check button (GitHub repository URL field intentionally hidden)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1122,6 +1242,135 @@ private fun TemplateSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
+    }
+}
+
+@Composable
+private fun ContactIconOnlyTile(
+    checked: Boolean,
+    contentDescription: String,
+    activeColor: Color,
+    onToggle: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    iconContent: @Composable (alpha: Float) -> Unit
+) {
+    val p = AppTheme.palette
+    val haptic = LocalHapticFeedback.current
+    val semanticsLabel = contentDescription
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onToggle()
+        },
+        shape = RoundedCornerShape(p.wellRadius),
+        color = if (checked) activeColor.copy(alpha = 0.14f) else p.well,
+        border = BorderStroke(
+            width = if (checked) 1.5.dp else 1.dp,
+            color = if (checked) activeColor.copy(alpha = 0.85f) else p.border
+        ),
+        modifier = modifier
+            .height(52.dp)
+            .semantics { this.contentDescription = semanticsLabel }
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            iconContent(if (checked) 1f else 0.30f)
+        }
+    }
+}
+
+@Composable
+private fun PaperTexturedAccentSwatch(
+    baseColor: Color,
+    isSelected: Boolean,
+    contentDescription: String,
+    seedOffset: Int,
+    darkCheck: Boolean,
+    unselectedBorder: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = remember { RoundedCornerShape(14.dp) }
+    val lightTint = remember(baseColor) {
+        Color(
+            red = (baseColor.red * 1.18f + 0.06f).coerceAtMost(1f),
+            green = (baseColor.green * 1.18f + 0.06f).coerceAtMost(1f),
+            blue = (baseColor.blue * 1.18f + 0.06f).coerceAtMost(1f),
+            alpha = 1f
+        )
+    }
+    val darkTint = remember(baseColor) {
+        Color(
+            red = (baseColor.red * 0.76f).coerceAtLeast(0f),
+            green = (baseColor.green * 0.76f).coerceAtLeast(0f),
+            blue = (baseColor.blue * 0.76f).coerceAtLeast(0f),
+            alpha = 1f
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(shape)
+            .border(
+                width = if (isSelected) 2.5.dp else 1.dp,
+                color = if (isSelected) Color.White else unselectedBorder,
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(lightTint, baseColor, darkTint),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+            )
+            // Subtle laid paper fiber lines
+            val step = 5.dp.toPx()
+            var y = step
+            while (y < size.height) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.07f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 0.8f
+                )
+                y += step
+            }
+            // Deterministic fine paper grain speckles
+            var seed = seedOffset.toLong() * 1103515245L + 12345L
+            repeat(42) {
+                seed = seed * 6364136223846793005L + 1442695040888963407L
+                val fx = (((seed ushr 33).toInt() and 0x7FFF) / 32767f) * size.width
+                seed = seed * 6364136223846793005L + 1442695040888963407L
+                val fy = (((seed ushr 33).toInt() and 0x7FFF) / 32767f) * size.height
+                val isLight = (it % 2 == 0)
+                drawCircle(
+                    color = if (isLight) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+                    radius = 0.85.dp.toPx(),
+                    center = Offset(fx, fy)
+                )
+            }
+            // Crisp top paper edge highlight
+            drawLine(
+                color = Color.White.copy(alpha = 0.28f),
+                start = Offset(0f, 1f),
+                end = Offset(size.width, 1f),
+                strokeWidth = 1.5f
+            )
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = contentDescription,
+                tint = if (darkCheck) Color.Black else Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 

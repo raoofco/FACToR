@@ -37,6 +37,9 @@ class SettingsStore(private val context: Context) {
         val WEBDAV_PASSWORD = stringPreferencesKey("webdav_password")
         val WEBDAV_SAVE_PASSWORD = booleanPreferencesKey("webdav_save_password")
         val DONATE_URL = stringPreferencesKey("donate_url")
+        val PLUS_SPIN_ANIMATION = booleanPreferencesKey("pref_plus_spin_animation")
+        val SWIPE_DISMISS_TOAST = booleanPreferencesKey("pref_swipe_dismiss_toast")
+        val CUSTOM_CATEGORIES = stringPreferencesKey("pref_custom_categories_joined")
 
         val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
         val RATE_SOURCE = stringPreferencesKey("rate_source")
@@ -51,6 +54,8 @@ class SettingsStore(private val context: Context) {
 
         val BUSINESS_NAME = stringPreferencesKey("tpl_business_name")
         val SHOW_BUSINESS_NAME = booleanPreferencesKey("tpl_show_business_name")
+        val SHOW_BUSINESS_LOGO = booleanPreferencesKey("tpl_show_business_logo")
+        val BUSINESS_LOGO_PATH = stringPreferencesKey("tpl_business_logo_path")
         val BUSINESS_SUBTITLE = stringPreferencesKey("tpl_business_subtitle")
         val BUSINESS_PHONE = stringPreferencesKey("tpl_business_phone")
         val SHOW_BUSINESS_PHONE = booleanPreferencesKey("tpl_show_business_phone")
@@ -107,6 +112,20 @@ class SettingsStore(private val context: Context) {
     val donateUrlFlow: Flow<String> = context.dataStore.data.map { p ->
         p[Keys.DONATE_URL]?.takeIf { it.isNotBlank() }
             ?: com.example.data.cloud.CloudAccountUiState.DEFAULT_DONATE_URL
+    }
+    val plusSpinAnimationFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.PLUS_SPIN_ANIMATION] ?: true
+    }
+    val swipeDismissToastFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.SWIPE_DISMISS_TOAST] ?: true
+    }
+    val customCategoriesFlow: Flow<List<String>> = context.dataStore.data.map { p ->
+        p[Keys.CUSTOM_CATEGORIES]
+            ?.split("\u001F")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() && it != "همه" }
+            ?.distinct()
+            ?: emptyList()
     }
 
     suspend fun saveAppThemeMode(mode: AppThemeMode) {
@@ -166,6 +185,26 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setPlusSpinAnimationEnabled(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.PLUS_SPIN_ANIMATION] = enabled
+        }
+    }
+
+    suspend fun setSwipeDismissToastEnabled(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.SWIPE_DISMISS_TOAST] = enabled
+        }
+    }
+
+    suspend fun saveCustomCategories(categories: List<String>) {
+        val cleaned = categories.map { it.trim() }.filter { it.isNotBlank() && it != "همه" }.distinct()
+        context.dataStore.edit { p ->
+            if (cleaned.isEmpty()) p.remove(Keys.CUSTOM_CATEGORIES)
+            else p[Keys.CUSTOM_CATEGORIES] = cleaned.joinToString("\u001F")
+        }
+    }
+
     val rateStateFlow: Flow<RateState> = context.dataStore.data.map { p ->
         RateState(
             activeRateToman = p[Keys.ACTIVE_RATE] ?: 82_000L,
@@ -186,6 +225,8 @@ class SettingsStore(private val context: Context) {
         InvoiceTemplate(
             businessName = p[Keys.BUSINESS_NAME] ?: default.businessName,
             showBusinessName = p[Keys.SHOW_BUSINESS_NAME] ?: default.showBusinessName,
+            showBusinessLogo = p[Keys.SHOW_BUSINESS_LOGO] ?: default.showBusinessLogo,
+            businessLogoPath = p[Keys.BUSINESS_LOGO_PATH] ?: default.businessLogoPath,
             businessSubtitle = p[Keys.BUSINESS_SUBTITLE] ?: default.businessSubtitle,
             businessPhone = p[Keys.BUSINESS_PHONE] ?: default.businessPhone,
             showBusinessPhone = p[Keys.SHOW_BUSINESS_PHONE] ?: default.showBusinessPhone,
@@ -265,6 +306,8 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { p ->
             p[Keys.BUSINESS_NAME] = template.businessName
             p[Keys.SHOW_BUSINESS_NAME] = template.showBusinessName
+            p[Keys.SHOW_BUSINESS_LOGO] = template.showBusinessLogo
+            p[Keys.BUSINESS_LOGO_PATH] = template.businessLogoPath
             p[Keys.BUSINESS_SUBTITLE] = template.businessSubtitle
             p[Keys.BUSINESS_PHONE] = template.businessPhone
             p[Keys.SHOW_BUSINESS_PHONE] = template.showBusinessPhone

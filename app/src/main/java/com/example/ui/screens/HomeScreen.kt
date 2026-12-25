@@ -86,6 +86,7 @@ import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.ui.components.AnimatedPriceText
 import com.example.ui.components.EaseOutSnappy
+import com.example.ui.components.LuxuryAddServiceKey
 import com.example.ui.components.MorphingIcon
 import com.example.ui.components.OledCard
 import com.example.ui.components.RateSourcePill
@@ -109,6 +110,7 @@ fun HomeScreen(
     onAddServiceToCart: (ServiceEntity) -> Unit,
     onOpenInvoices: () -> Unit,
     onOpenServices: () -> Unit,
+    plusSpinAnimationEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
@@ -475,20 +477,14 @@ fun HomeScreen(
                             )
                         }
 
-                        SkeuoSquareActionKey(
+                        LuxuryAddServiceKey(
                             onClick = { onAddServiceToCart(service) },
+                            animateEnabled = plusSpinAnimationEnabled,
                             contentDescription = "افزودن به فاکتور",
-                            isPrimaryYellow = true,
                             sizeDp = 28.dp,
+                            iconSizeDp = 18.dp,
                             testTag = "home_add_service_${service.id}"
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "افزودن به فاکتور",
-                                tint = p.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -725,7 +721,7 @@ private fun MergedRateSourceBar(
         val segWidth = maxWidth / 2
         val animatedIndex by animateFloatAsState(
             targetValue = selectedIndex.toFloat(),
-            animationSpec = tween(durationMillis = 190, easing = EaseOutSnappy),
+            animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy),
             label = "merged_rate_seg_slide"
         )
 
@@ -756,7 +752,7 @@ private fun MergedRateSourceBar(
             val isAuto = selectedIndex == 0
             val autoFg by animateColorAsState(
                 targetValue = if (isAuto) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
-                animationSpec = tween(160, easing = EaseOutSnappy),
+                animationSpec = tween(80, easing = EaseOutSnappy),
                 label = "auto_seg_fg"
             )
             Row(
@@ -818,7 +814,7 @@ private fun MergedRateSourceBar(
             val isManual = selectedIndex == 1
             val manualFg by animateColorAsState(
                 targetValue = if (isManual) (if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary) else p.textSecondary,
-                animationSpec = tween(160, easing = EaseOutSnappy),
+                animationSpec = tween(80, easing = EaseOutSnappy),
                 label = "manual_seg_fg"
             )
             Row(

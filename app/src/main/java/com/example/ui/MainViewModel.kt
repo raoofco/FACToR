@@ -34,6 +34,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -94,13 +95,19 @@ data class ComputedDraftTotals(
     val effectiveTaxPercent: Double
 )
 
+enum class ExportFormat(val label: String) {
+    PDF("PDF"),
+    IMAGE("تصویر JPG")
+}
+
 data class PreviewTarget(
     val invoice: InvoiceEntity,
     val items: List<InvoiceItemEntity>,
     val paperSize: PaperSize,
     val isDraft: Boolean,
     val isSample: Boolean = false,
-    val showUsdOverride: Boolean? = null
+    val showUsdOverride: Boolean? = null,
+    val exportFormat: ExportFormat = ExportFormat.PDF
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -177,6 +184,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _previewTarget = MutableStateFlow<PreviewTarget?>(null)
     val previewTarget: StateFlow<PreviewTarget?> = _previewTarget.asStateFlow()
+
+    private val _pendingExportTarget = MutableStateFlow<PreviewTarget?>(null)
+    val pendingExportTarget: StateFlow<PreviewTarget?> = _pendingExportTarget.asStateFlow()
+
+    val plusSpinAnimationEnabled: StateFlow<Boolean> = settingsStore.plusSpinAnimationFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val swipeDismissToastEnabled: StateFlow<Boolean> = settingsStore.swipeDismissToastFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val customCategories: StateFlow<List<String>> = settingsStore.customCategoriesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _snackbar = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 4)
     val snackbar: SharedFlow<SnackbarEvent> = _snackbar.asSharedFlow()
@@ -361,13 +380,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPlusSpinAnimationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setPlusSpinAnimationEnabled(enabled)
+        }
+    }
+
+    fun setSwipeDismissToastEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setSwipeDismissToastEnabled(enabled)
+        }
+    }
+
+    fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank() || clean == "همه") return
+        viewModelScope.launch {
+            val current = settingsStore.customCategoriesFlow.first()
+            if (clean !in current) {
+                settingsStore.saveCustomCategories(current + clean)
+            }
+            emitMessage("دسته‌بندی «$clean» اضافه شد")
+        }
+    }
+
     fun renameCategory(oldName: String, newName: String) {
         val cleanOld = oldName.trim()
         val cleanNew = newName.trim()
-        if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
+        if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew || cleanNew == "همه") return
         viewModelScope.launch {
             repository.renameCategory(cleanOld, cleanNew)
+            val current = settingsStore.customCategoriesFlow.first()
+            val updated = current.map { if (it == cleanOld) cleanNew else it }
+            settingsStore.saveCustomCategories(if (cleanNew in updated) updated else updated + cleanNew)
             emitMessage("دسته‌بندی «$cleanOld» به «$cleanNew» تغییر کرد")
+        }
+    }
+
+    fun deleteCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank() || clean == "همه" || clean == "سایر") return
+        viewModelScope.launch {
+            repository.renameCategory(clean, "سایر")
+            val current = settingsStore.customCategoriesFlow.first()
+            settingsStore.saveCustomCategories(current.filterNot { it == clean })
+            emitMessage("دسته‌بندی «$clean» حذف شد")
         }
     }
 
@@ -786,26 +843,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val subtotal = convertedItems.sumOf { it.lineTotalToman }
         val noLossMarkup = (subtotal - originalSubtotal).coerceAtLeast(0L)
         val extraPercentDisc = ((originalSubtotal * draftState.discountPercent) / 100.0).roundToLong()
-        val baseDiscount = (noLossMarkup + extraPercentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
-        val tentativeAfterDiscount = (subtotal - baseDiscount).coerceAtLeast(0L)
-
-        // Floor payable down to a multiple of 50,000 Toman in the customer's favor when discounted
-        val customerFavorRemainder = if (baseDiscount > 0L) {
-            Formatters.remainderTo50kCustomerFavor(tentativeAfterDiscount)
-        } else 0L
-
-        val discountAmount = (baseDiscount + customerFavorRemainder).coerceIn(0L, subtotal)
+        // No-loss discount subtracts ONLY the rounded-up 50k markup (+ optional % discount).
+        // Fixed discount option has been removed.
+        val discountAmount = (noLossMarkup + extraPercentDisc).coerceIn(0L, subtotal)
         val effDiscountPercent = if (subtotal > 0L && discountAmount > 0L) {
             (discountAmount.toDouble() * 100.0) / subtotal.toDouble()
         } else 0.0
         val afterDiscount = (subtotal - discountAmount).coerceAtLeast(0L)
         val effTax = if (draftState.useCustomTax) draftState.taxPercent else tpl.defaultTaxPercent
         val taxAmount = ((afterDiscount * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
-        val total = if (baseDiscount > 0L && taxAmount == 0L) {
-            afterDiscount
-        } else {
-            Formatters.roundToman(afterDiscount + taxAmount, tpl.roundingMode)
-        }
+        // Final payable total always rounds UP to the nearest 10,000 Toman
+        val total = Formatters.ceilTo10k(afterDiscount + taxAmount)
         return ComputedDraftTotals(
             items = convertedItems,
             originalSubtotalToman = originalSubtotal,
@@ -817,6 +865,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalToman = total,
             effectiveTaxPercent = effTax
         )
+    }
+
+    fun saveBusinessLogoFromUri(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val ctx = getApplication<Application>()
+                val rawBytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("امکان خواندن تصویر لوگو وجود ندارد")
+                val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+                var sample = 1
+                while (boundsOpts.outWidth / sample > 512 || boundsOpts.outHeight / sample > 512) {
+                    sample *= 2
+                }
+                val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                val decoded = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                    ?: error("فرمت تصویر لوگو پشتیبانی نمی‌شود")
+                val maxDim = maxOf(decoded.width, decoded.height)
+                val finalBmp = if (maxDim > 384) {
+                    val ratio = 384f / maxDim.toFloat()
+                    android.graphics.Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * ratio).toInt().coerceAtLeast(1),
+                        (decoded.height * ratio).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    decoded
+                }
+                val logoFile = java.io.File(ctx.filesDir, "business_logo.png")
+                java.io.FileOutputStream(logoFile).use { out ->
+                    finalBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, out)
+                }
+                if (finalBmp !== decoded && !finalBmp.isRecycled) finalBmp.recycle()
+                if (!decoded.isRecycled) decoded.recycle()
+                logoFile.absolutePath
+            }.onSuccess { path ->
+                updateTemplate { it.copy(businessLogoPath = path, showBusinessLogo = true) }
+                emitMessage("لوگوی فروشگاه ذخیره شد")
+            }.onFailure { err ->
+                emitMessage(err.message ?: "خطا در ذخیره لوگو")
+            }
+        }
+    }
+
+    fun clearBusinessLogo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            runCatching {
+                java.io.File(ctx.filesDir, "business_logo.png").delete()
+            }
+            updateTemplate { it.copy(businessLogoPath = "", showBusinessLogo = false) }
+            emitMessage("لوگوی فروشگاه حذف شد")
+        }
     }
 
     fun openDraftPreview() {
@@ -845,7 +947,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             rateSource = if (rate.source == RateSource.TGJU) "TGJU" else "دستی",
             paperSize = d.paperSize.name,
             discountPercent = computed.effectiveDiscountPercent,
-            discountFixedToman = d.discountFixedToman,
+            discountFixedToman = 0L,
             taxPercent = computed.effectiveTaxPercent,
             subtotalToman = computed.subtotalToman,
             discountAmountToman = computed.discountAmountToman,
@@ -853,7 +955,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalToman = computed.totalToman,
             notes = d.notes.trim()
         )
-        _previewTarget.value = PreviewTarget(
+        _pendingExportTarget.value = PreviewTarget(
             invoice = entity,
             items = computed.items,
             paperSize = d.paperSize,
@@ -887,7 +989,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openHistoryInvoicePreview(record: InvoiceWithItems) {
-        _previewTarget.value = PreviewTarget(
+        _pendingExportTarget.value = PreviewTarget(
             invoice = record.invoice,
             items = record.items,
             paperSize = PaperSize.fromName(record.invoice.paperSize),
@@ -940,13 +1042,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalToman = sub + tax,
             notes = "این یک پیش‌نمایش نمونه برای بررسی قالب فاکتور است."
         )
-        _previewTarget.value = PreviewTarget(
+        _pendingExportTarget.value = PreviewTarget(
             invoice = sampleInvoice,
             items = sampleItems,
             paperSize = tpl.defaultPaperSize,
             isDraft = false,
             isSample = true
         )
+    }
+
+    fun confirmExportFormat(format: ExportFormat) {
+        val pending = _pendingExportTarget.value ?: return
+        _pendingExportTarget.value = null
+        _previewTarget.value = pending.copy(exportFormat = format)
+    }
+
+    fun dismissExportFormatPicker() {
+        _pendingExportTarget.value = null
+    }
+
+    fun updatePreviewExportFormat(format: ExportFormat) {
+        _previewTarget.update { target ->
+            target?.copy(exportFormat = format)
+        }
     }
 
     fun updatePreviewPaperSize(paperSize: PaperSize) {

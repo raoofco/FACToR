@@ -414,6 +414,32 @@ object InvoicePdfGenerator {
         val contactPaint = makeTextPaint(8.6f, palette.textPrimary)
 
         val showTitle = template.showBusinessName && template.businessName.isNotBlank()
+        val logoBitmap = if (template.showBusinessLogo && template.businessLogoPath.isNotBlank()) {
+            runCatching {
+                val f = File(template.businessLogoPath)
+                if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+            }.getOrNull()
+        } else null
+        val logoSize = if (isA5) 34f else 44f
+        val logoGap = if (isA5) 7f else 9f
+
+        fun drawHeaderLogo(c: Canvas, leftX: Float, topY: Float): Float {
+            val bmp = logoBitmap ?: return 0f
+            val ratio = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
+            val drawW: Float
+            val drawH: Float
+            if (ratio >= 1f) {
+                drawW = logoSize
+                drawH = (logoSize / ratio).coerceAtLeast(1f)
+            } else {
+                drawH = logoSize
+                drawW = (logoSize * ratio).coerceAtLeast(1f)
+            }
+            val offsetY = topY + (logoSize - drawH) / 2f
+            val dst = RectF(leftX, offsetY, leftX + drawW, offsetY + drawH)
+            c.drawBitmap(bmp, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            return logoSize + logoGap
+        }
 
         when (template.headerStyle) {
             HeaderStyle.MODERN -> {
@@ -458,9 +484,10 @@ object InvoicePdfGenerator {
                     1
                 )
 
-                // Store Name & Details strictly on the LEFT
-                val infoLeft = margin
-                val infoW = contentW - badgeW - 12f
+                // Store Name & Details strictly on the LEFT (with optional logo)
+                val logoShift = drawHeaderLogo(canvas, margin, cursorY + 2f)
+                val infoLeft = margin + logoShift
+                val infoW = (contentW - badgeW - 12f - logoShift).coerceAtLeast(40f)
                 var infoY = cursorY + 2f
                 if (showTitle) {
                     infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 2) + 3f
@@ -481,7 +508,8 @@ object InvoicePdfGenerator {
                 if (extraLine.isNotBlank()) {
                     infoY += drawRtlText(canvas, extraLine, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
                 }
-                cursorY = max(badgeRect.bottom, infoY) + (if (isA5) 10f else 14f)
+                val logoBottom = if (logoShift > 0f) cursorY + 2f + logoSize else cursorY
+                cursorY = max(max(badgeRect.bottom, infoY), logoBottom) + (if (isA5) 10f else 14f)
             }
 
             HeaderStyle.CLASSIC -> {
@@ -503,9 +531,10 @@ object InvoicePdfGenerator {
                 drawRtlText(canvas, "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 20f else 23f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
                 drawRtlText(canvas, "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 33f else 38f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
 
-                // Left-side Store info
-                val infoLeft = margin + innerPad
-                val infoW = innerW - badgeW - 12f
+                // Left-side Store info (with optional logo)
+                val logoShift = drawHeaderLogo(canvas, margin + innerPad, topY)
+                val infoLeft = margin + innerPad + logoShift
+                val infoW = (innerW - badgeW - 12f - logoShift).coerceAtLeast(40f)
                 var infoY = topY
                 if (showTitle) {
                     infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 3f
@@ -523,7 +552,8 @@ object InvoicePdfGenerator {
                 if (meta.isNotBlank()) {
                     infoY += drawRtlText(canvas, meta, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 2f
                 }
-                val boxBottom = max(docRect.bottom, infoY) + 10f
+                val logoBottom = if (logoShift > 0f) topY + logoSize else topY
+                val boxBottom = max(max(docRect.bottom, infoY), logoBottom) + 10f
                 strokePaint.color = palette.border
                 strokePaint.strokeWidth = 1f
                 canvas.drawRoundRect(RectF(margin, boxStart, margin + contentW, boxBottom), 6f, 6f, strokePaint)
@@ -532,19 +562,21 @@ object InvoicePdfGenerator {
 
             HeaderStyle.MINIMAL -> {
                 var leftY = cursorY
-                val infoW = contentW * 0.60f
+                val logoShift = drawHeaderLogo(canvas, margin, cursorY)
+                val infoLeft = margin + logoShift
+                val infoW = (contentW * 0.60f - logoShift).coerceAtLeast(40f)
                 val badgeW = contentW * 0.36f
                 val badgeLeft = margin + contentW - badgeW
 
                 // Store name & details strictly on LEFT
                 if (showTitle) {
-                    leftY += drawRtlText(canvas, template.businessName, margin, leftY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
+                    leftY += drawRtlText(canvas, template.businessName, infoLeft, leftY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
                 }
                 if (template.businessSubtitle.isNotBlank()) {
-                    leftY += drawRtlText(canvas, template.businessSubtitle, margin, leftY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
+                    leftY += drawRtlText(canvas, template.businessSubtitle, infoLeft, leftY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
                 }
                 leftY += drawContactRow(
-                    canvas, template, useFa, margin, leftY, infoW, contactPaint, fillPaint, strokePaint, centered = false
+                    canvas, template, useFa, infoLeft, leftY, infoW, contactPaint, fillPaint, strokePaint, centered = false
                 )
 
                 // Invoice # & Date box strictly on RIGHT
@@ -569,12 +601,14 @@ object InvoicePdfGenerator {
                     Layout.Alignment.ALIGN_NORMAL,
                     1
                 )
-                val lineY = max(leftY, rightBottom) + 4f
+                val logoBottom = if (logoShift > 0f) cursorY + logoSize else cursorY
+                val lineY = max(max(leftY, rightBottom), logoBottom) + 4f
                 fillPaint.color = palette.accent
                 canvas.drawRect(margin, lineY, margin + contentW, lineY + 2f, fillPaint)
                 cursorY = lineY + (if (isA5) 10f else 14f)
             }
         }
+        logoBitmap?.let { if (!it.isRecycled) it.recycle() }
 
         // ===== CUSTOMER & OPTIONAL USD RATE STRIP =====
         val cardTop = cursorY

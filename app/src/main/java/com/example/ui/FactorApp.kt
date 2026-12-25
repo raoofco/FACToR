@@ -96,7 +96,9 @@ import com.example.data.cloud.signOutGoogleAccount
 import com.example.data.model.AppThemeMode
 import com.example.ui.components.AuroraAmbientBackground
 import com.example.ui.components.EaseOutSnappy
+import com.example.ui.components.ExportFormatPickerSheet
 import com.example.ui.components.MorphingIcon
+import com.example.ui.components.SwipeableToastBanner
 import com.example.ui.components.skeuoHorizontalGroove
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InvoicePreviewScreen
@@ -141,25 +143,22 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val previewTarget by viewModel.previewTarget.collectAsStateWithLifecycle()
+    val pendingExportTarget by viewModel.pendingExportTarget.collectAsStateWithLifecycle()
+    val plusSpinAnimationEnabled by viewModel.plusSpinAnimationEnabled.collectAsStateWithLifecycle()
+    val swipeDismissToastEnabled by viewModel.swipeDismissToastEnabled.collectAsStateWithLifecycle()
+    val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
 
     val currentTabState by rememberUpdatedState(activeTab)
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    val snackbarHostState = remember { SnackbarHostState() }
-    val activeUndoState = remember { mutableStateOf<SnackbarEvent?>(null) }
+    val activeToast = remember { mutableStateOf<Pair<Long, SnackbarEvent>?>(null) }
+    val nextToastId = remember { mutableStateOf(1L) }
     LaunchedEffect(Unit) {
         viewModel.snackbar.collect { event ->
-            snackbarHostState.currentSnackbarData?.dismiss()
-            activeUndoState.value = event
-            val result = snackbarHostState.showSnackbar(
-                message = event.message,
-                actionLabel = event.actionLabel,
-                duration = if (event.isUndo) SnackbarDuration.Long else SnackbarDuration.Short
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                event.onAction?.invoke()
-            }
+            val id = nextToastId.value
+            nextToastId.value = id + 1L
+            activeToast.value = id to event
         }
     }
 
@@ -186,9 +185,9 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         AnimatedContent(
             targetState = previewTarget != null,
             transitionSpec = {
-                (fadeIn(tween(190, easing = EaseOutSnappy)) +
-                    scaleIn(tween(190, easing = EaseOutSnappy), initialScale = 0.965f)) togetherWith
-                    (fadeOut(tween(140, easing = EaseOutSnappy)) + scaleOut(tween(140), targetScale = 0.985f))
+                (fadeIn(tween(95, easing = EaseOutSnappy)) +
+                    scaleIn(tween(95, easing = EaseOutSnappy), initialScale = 0.975f)) togetherWith
+                    (fadeOut(tween(65, easing = EaseOutSnappy)) + scaleOut(tween(65), targetScale = 0.99f))
             },
             label = "preview_overlay_anim"
         ) { showingPreview ->
@@ -197,6 +196,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                     target = previewTarget!!,
                     template = template,
                     onChangePaperSize = viewModel::updatePreviewPaperSize,
+                    onChangeExportFormat = viewModel::updatePreviewExportFormat,
                     onToggleUsdDetails = viewModel::togglePreviewUsdDetails,
                     onSaveToHistory = viewModel::savePreviewTargetToHistory,
                     onClose = viewModel::closePreview
@@ -206,56 +206,19 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = {
-                        SnackbarHost(snackbarHostState) { data ->
-                            val currentEvt = activeUndoState.value
-                            val showUndoArrow = currentEvt?.isUndo == true && data.visuals.actionLabel != null
-                            Snackbar(
-                                containerColor = p.surfaceSolid,
-                                contentColor = p.textPrimary,
-                                shape = RoundedCornerShape(p.cardRadius),
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .border(1.dp, p.border, RoundedCornerShape(p.cardRadius)),
-                                action = if (data.visuals.actionLabel != null) {
-                                    {
-                                        Row(
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (showUndoArrow) p.primary else Color.Transparent)
-                                                .clickable {
-                                                    data.performAction()
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                .testTag("snackbar_undo_button"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (showUndoArrow) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                                                    contentDescription = "برگرداندن",
-                                                    tint = p.onPrimary,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = data.visuals.actionLabel.orEmpty(),
-                                                color = if (showUndoArrow) p.onPrimary else p.primary,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
-                                        }
+                        val toast = activeToast.value
+                        if (toast != null) {
+                            SwipeableToastBanner(
+                                toastId = toast.first,
+                                event = toast.second,
+                                swipeToDismissEnabled = swipeDismissToastEnabled,
+                                onAction = { toast.second.onAction?.invoke() },
+                                onDismiss = {
+                                    if (activeToast.value?.first == toast.first) {
+                                        activeToast.value = null
                                     }
-                                } else null
-                            ) {
-                                Text(
-                                    text = data.visuals.message,
-                                    color = p.textPrimary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
+                                }
+                            )
                         }
                     },
                     bottomBar = {
@@ -383,10 +346,10 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                     val exitOffset: (Int) -> Int = { fullWidth ->
                                         if (forward) fullWidth / 18 else -fullWidth / 18
                                     }
-                                    (fadeIn(tween(155, easing = EaseOutSnappy)) +
-                                        slideInHorizontally(tween(175, easing = EaseOutSnappy), enterOffset)) togetherWith
-                                        (fadeOut(tween(110, easing = EaseOutSnappy)) +
-                                            slideOutHorizontally(tween(125, easing = EaseOutSnappy), exitOffset))
+                                    (fadeIn(tween(80, easing = EaseOutSnappy)) +
+                                        slideInHorizontally(tween(90, easing = EaseOutSnappy), enterOffset)) togetherWith
+                                        (fadeOut(tween(60, easing = EaseOutSnappy)) +
+                                            slideOutHorizontally(tween(65, easing = EaseOutSnappy), exitOffset))
                                 },
                                 label = "tab_content",
                                 modifier = Modifier
@@ -404,18 +367,23 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSetManualRate = viewModel::setManualRate,
                                         onAddServiceToCart = { viewModel.addServiceToDraft(it) },
                                         onOpenInvoices = { selectTabSnappy(AppTab.INVOICES) },
-                                        onOpenServices = { selectTabSnappy(AppTab.SERVICES) }
+                                        onOpenServices = { selectTabSnappy(AppTab.SERVICES) },
+                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled
                                     )
 
                                     AppTab.SERVICES -> ServicesScreen(
                                         services = services,
+                                        customCategories = customCategories,
                                         rateState = rateState,
                                         template = template,
                                         serviceEstimator = viewModel.serviceEstimator,
                                         onSaveService = viewModel::saveService,
                                         onDeleteService = viewModel::deleteService,
+                                        onAddCategory = viewModel::addCategory,
                                         onRenameCategory = viewModel::renameCategory,
-                                        onAddServiceToCart = { viewModel.addServiceToDraft(it) }
+                                        onDeleteCategory = viewModel::deleteCategory,
+                                        onAddServiceToCart = { viewModel.addServiceToDraft(it) },
+                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled
                                     )
 
                                     AppTab.INVOICES -> InvoicesScreen(
@@ -448,6 +416,10 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSelectTheme = viewModel::setAppThemeMode,
                                         onUpdateTemplate = viewModel::updateTemplate,
                                         onSetAutoFetch = viewModel::setAutoFetchOnStart,
+                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled,
+                                        onSetPlusSpinAnimation = viewModel::setPlusSpinAnimationEnabled,
+                                        swipeDismissToastEnabled = swipeDismissToastEnabled,
+                                        onSetSwipeDismissToast = viewModel::setSwipeDismissToastEnabled,
                                         onSaveGithubRepoUrl = viewModel::saveGithubRepoUrl,
                                         onCheckForUpdate = viewModel::checkForGithubUpdate,
                                         onBuildBackupJson = viewModel::buildBackupJson,
@@ -488,7 +460,9 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onUploadWebDav = viewModel::uploadWebDavBackup,
                                         onRestoreWebDav = viewModel::restoreWebDavBackup,
                                         onOpenSamplePreview = viewModel::openSampleTemplatePreview,
-                                        onResetDefaults = viewModel::resetTemplateToDefaults
+                                        onResetDefaults = viewModel::resetTemplateToDefaults,
+                                        onSaveBusinessLogo = viewModel::saveBusinessLogoFromUri,
+                                        onClearBusinessLogo = viewModel::clearBusinessLogo
                                     )
                                 }
                             }
@@ -496,6 +470,15 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                     }
                 }
             }
+        }
+
+        if (pendingExportTarget != null) {
+            ExportFormatPickerSheet(
+                invoiceNumber = pendingExportTarget!!.invoice.invoiceNumber,
+                usePersianDigits = template.usePersianDigits,
+                onSelectFormat = viewModel::confirmExportFormat,
+                onDismiss = viewModel::dismissExportFormatPicker
+            )
         }
     }
 }
@@ -563,7 +546,7 @@ private fun ThemeAwareBottomDock(
             val itemWidth = maxWidth / Destinations.size
             val animatedIdx by animateFloatAsState(
                 targetValue = activeIdx.toFloat(),
-                animationSpec = tween(durationMillis = 190, easing = EaseOutSnappy),
+                animationSpec = tween(durationMillis = 90, easing = EaseOutSnappy),
                 label = "dock_slide"
             )
 
@@ -612,7 +595,7 @@ private fun ThemeAwareBottomDock(
                     val activeTint = if (p.mode == AppThemeMode.SOFT_GLASS) Color.White else p.primary
                     val tint by animateColorAsState(
                         targetValue = if (selected) activeTint else p.textSecondary,
-                        animationSpec = tween(150, easing = EaseOutSnappy),
+                        animationSpec = tween(80, easing = EaseOutSnappy),
                         label = "dock_tint"
                     )
 

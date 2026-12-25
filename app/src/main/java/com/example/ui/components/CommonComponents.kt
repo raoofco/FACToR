@@ -108,16 +108,16 @@ fun MorphingIcon(
     AnimatedContent(
         targetState = imageVector,
         transitionSpec = {
-            (fadeIn(tween(150, easing = EaseOutSnappy)) +
-                scaleIn(tween(180, easing = EaseOutSnappy), initialScale = 0.66f)) togetherWith
-                (fadeOut(tween(90, easing = EaseOutSnappy)) +
-                    scaleOut(tween(110, easing = EaseOutSnappy), targetScale = 0.72f))
+            (fadeIn(tween(80, easing = EaseOutSnappy)) +
+                scaleIn(tween(90, easing = EaseOutSnappy), initialScale = 0.72f)) togetherWith
+                (fadeOut(tween(60, easing = EaseOutSnappy)) +
+                    scaleOut(tween(60, easing = EaseOutSnappy), targetScale = 0.78f))
         },
         label = "morph_icon"
     ) { icon ->
         val rot by animateFloatAsState(
             targetValue = 0f,
-            animationSpec = tween(180, easing = EaseOutSnappy),
+            animationSpec = tween(80, easing = EaseOutSnappy),
             label = "morph_icon_rot"
         )
         Icon(
@@ -496,7 +496,7 @@ fun <T> SegmentedPillSelector(
                 }
                 val fg by animateColorAsState(
                     targetValue = if (isSelected) activeFg else p.textSecondary,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 80, easing = EaseOutSnappy),
                     label = "seg_fg"
                 )
                 Box(
@@ -580,6 +580,7 @@ fun SkeuoSquareActionKey(
     isPrimaryYellow: Boolean = true,
     sizeDp: Dp = 32.dp,
     testTag: String? = null,
+    modifier: Modifier = Modifier,
     icon: @Composable () -> Unit
 ) {
     val p = AppTheme.palette
@@ -595,7 +596,7 @@ fun SkeuoSquareActionKey(
     val iconColor = if (isPrimaryYellow) p.onPrimary else p.textPrimary
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .size(48.dp)
             .clickable(
@@ -759,8 +760,8 @@ fun QuantityStepper(
         AnimatedContent(
             targetState = quantity,
             transitionSpec = {
-                (fadeIn(tween(150)) + slideInVertically { -it / 2 }) togetherWith
-                    (fadeOut(tween(120)) + slideOutVertically { it / 2 })
+                (fadeIn(tween(75, easing = EaseOutSnappy)) + slideInVertically(tween(75, easing = EaseOutSnappy)) { -it / 2 }) togetherWith
+                    (fadeOut(tween(60, easing = EaseOutSnappy)) + slideOutVertically(tween(60, easing = EaseOutSnappy)) { it / 2 })
             },
             label = "qty_anim"
         ) { q ->
@@ -804,10 +805,10 @@ fun AnimatedPriceText(
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith
-                (fadeOut(tween(140)) +
-                    slideOutVertically(tween(140)) { -it / 4 })
+            (fadeIn(tween(85, easing = EaseOutSnappy)) +
+                slideInVertically(tween(85, easing = EaseOutSnappy)) { it / 4 }) togetherWith
+                (fadeOut(tween(60, easing = EaseOutSnappy)) +
+                    slideOutVertically(tween(60, easing = EaseOutSnappy)) { -it / 4 })
         },
         modifier = modifier,
         label = "price_roll"

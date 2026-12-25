@@ -102,9 +102,19 @@ data class RateState(
     val autoFetchOnStart: Boolean = true
 )
 
+enum class PaperTexture(val label: String) {
+    NONE("بدون تکسچر"),
+    MODERN_MATTE("مدرن مات"),
+    LINEN("کتان"),
+    CLASSIC_CREAM("کرم کلاسیک"),
+    VINTAGE("قدیمی وینتیج")
+}
+
 data class InvoiceTemplate(
     val businessName: String = "استودیو طراحی و فناوری",
     val showBusinessName: Boolean = true,
+    val showBusinessLogo: Boolean = false,
+    val businessLogoPath: String = "",
     val businessSubtitle: String = "ارائه‌دهنده خدمات تخصصی دیجیتال",
     val businessPhone: String = "۰۹۱۲-۰۰۰-۰۰۰۰",
     val showBusinessPhone: Boolean = true,

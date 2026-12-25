@@ -109,6 +109,16 @@ object Formatters {
     }
 
     /**
+     * Rounds a final invoice payable amount UP to the next multiple of 10,000 Toman.
+     */
+    fun ceilTo10k(amount: Long): Long {
+        if (amount <= 0L) return 0L
+        val step = 10_000L
+        val rem = amount % step
+        return if (rem == 0L) amount else amount + (step - rem)
+    }
+
+    /**
      * Floors a discounted payable amount down to a multiple of 50,000 Toman in the customer's favor.
      * Only applies when the amount exceeds 50,000 Toman so small totals never drop to zero.
      */
