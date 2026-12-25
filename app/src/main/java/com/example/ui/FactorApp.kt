@@ -358,10 +358,10 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                             if (absDx > swipeTriggerPx && absDx > absDy * 1.9f) {
                                                 val tabs = AppTab.entries
                                                 val idx = tabs.indexOf(currentTabState)
-                                                // In RTL Persian layout: index 0 is rightmost, index 3 is leftmost.
-                                                // Swiping finger LEFT (dx < 0) goes to next tab (idx + 1).
-                                                // Swiping finger RIGHT (dx > 0) returns to previous tab (idx - 1).
-                                                val targetIdx = if (dx < 0f) idx + 1 else idx - 1
+                                                // Reversed swipe direction:
+                                                // Swiping finger RIGHT (dx > 0) goes to next tab (idx + 1).
+                                                // Swiping finger LEFT (dx < 0) returns to previous tab (idx - 1).
+                                                val targetIdx = if (dx > 0f) idx + 1 else idx - 1
                                                 if (targetIdx in tabs.indices) {
                                                     selectTabSnappy(tabs[targetIdx])
                                                     triggered = true

@@ -47,13 +47,19 @@ jobs:
           gradle-version: '9.9.4'
           cache-provider: basic
 
+      - name: Check Firebase config
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json not found; Google Sign-In/Firestore will be disabled in this build."
+          fi
+
       - name: Build Debug APK
         run: |
           if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon
+            gradle :app:assembleDebug --no-daemon --stacktrace
           fi
 
       - name: Rename APK for easy install
