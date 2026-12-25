@@ -88,14 +88,23 @@ object Formatters {
     }
 
     /**
-     * Rounds a price UP to the next multiple of 50 (or 50,000 for Toman prices >= 1,000).
-     * Examples: 110 -> 150, 160 -> 200, 110,000 -> 150,000, 160,000 -> 200,000.
+     * Rounds a price UP to the next multiple of 50,000 Toman.
+     * Examples: 110,000 -> 150,000, 160,000 -> 200,000, 110 -> 50,000.
      */
     fun ceilToNoLoss50(amount: Long): Long {
         if (amount <= 0L) return 0L
-        val step = if (amount >= 1_000L) 50_000L else 50L
+        val step = 50_000L
         val rem = amount % step
         return if (rem == 0L) amount else amount + (step - rem)
+    }
+
+    /**
+     * Floors a discounted payable amount down to a multiple of 50,000 Toman in the customer's favor.
+     * Only applies when the amount exceeds 50,000 Toman so small totals never drop to zero.
+     */
+    fun remainderTo50kCustomerFavor(amount: Long): Long {
+        if (amount <= 50_000L) return 0L
+        return amount % 50_000L
     }
 
     fun formatOffBadge(percent: Double): String {

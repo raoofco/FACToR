@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Send
@@ -36,8 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
 import com.example.data.model.InvoiceAccentPalette
@@ -75,39 +74,38 @@ import com.example.ui.components.SegmentedPillSelector
 import com.example.ui.components.SkeuoSwitch
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
-import com.example.ui.theme.CarbonSurface
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.OledBlack
-import com.example.ui.theme.OnYellowText
-import com.example.ui.theme.SignalYellow
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.paletteForMode
 import com.example.util.Formatters
 
 @Composable
 fun TemplateEditorScreen(
     template: InvoiceTemplate,
+    resetVersion: Int,
+    appThemeMode: AppThemeMode,
     rateState: RateState,
+    onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
     onOpenSamplePreview: () -> Unit,
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = AppTheme.palette
+    val haptic = LocalHapticFeedback.current
     val useFa = template.usePersianDigits
-    var defaultTaxText by remember(template.defaultTaxPercent) {
+    // Sync numeric text fields ONLY on initial load / explicit reset / invoice counter bump
+    var defaultTaxText by remember(resetVersion) {
         mutableStateOf(if (template.defaultTaxPercent > 0.0) template.defaultTaxPercent.toString().removeSuffix(".0") else "")
     }
-    var nextNumText by remember(template.nextInvoiceNumber) {
+    var nextNumText by remember(resetVersion) {
         mutableStateOf(template.nextInvoiceNumber.toString())
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(OledBlack),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -120,28 +118,135 @@ fun TemplateEditorScreen(
             ) {
                 Column {
                     Text(
-                        text = "ویرایش قالب فاکتور",
+                        text = "تنظیمات و قالب فاکتور",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
+                        color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "تمام تغییرات بلافاصله ذخیره می‌شوند",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SignalYellow
+                        color = p.primary
                     )
                 }
                 TextButton(onClick = onResetDefaults) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("پیش‌فرض", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                    Text("پیش‌فرض", color = p.textSecondary, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        // Visual 3-Theme Switcher Card (Binance / iPhone Glass / FlClash 0.9.7)
+        item {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = p.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "تم ظاهری برنامه",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val preview = paletteForMode(mode)
+                        val isSelected = appThemeMode == mode
+                        val cardShape = remember(preview.cardRadius) {
+                            RoundedCornerShape(if (preview.cardRadius > 16.dp) 16.dp else preview.cardRadius)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(cardShape)
+                                .background(preview.surfaceSolid, cardShape)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) preview.primary else p.border,
+                                    shape = cardShape
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTheme(mode)
+                                }
+                                .padding(10.dp)
+                                .testTag("theme_option_${mode.name.lowercase()}"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // Mini swatch preview bar
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(preview.primary)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(preview.positive)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(preview.danger)
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "فعال",
+                                        tint = preview.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = when (mode) {
+                                    AppThemeMode.BINANCE -> "Binance"
+                                    AppThemeMode.IPHONE_GLASS -> "Glass آیفون"
+                                    AppThemeMode.FLCLASH -> "FlClash 0.9.7"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = preview.textPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = mode.subtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = preview.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
 
         // Live Mini A4/A5 Template Preview
         item {
-            OledCard(contentPadding = PaddingValues(14.dp), backgroundColor = CarbonSurface) {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -150,23 +255,23 @@ fun TemplateEditorScreen(
                     Text(
                         text = "پیش‌نمایش زنده (${template.defaultPaperSize.label})",
                         style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary
+                        color = p.textPrimary
                     )
                     Surface(
                         onClick = onOpenSamplePreview,
                         shape = RoundedCornerShape(10.dp),
-                        color = SignalYellow
+                        color = p.primary
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = OnYellowText, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.onPrimary, modifier = Modifier.size(15.dp))
                             Text(
                                 "پیش‌نمایش واقعی",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = OnYellowText,
+                                color = p.onPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -176,7 +281,7 @@ fun TemplateEditorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .skeuoRecessedWell(cornerRadius = 14.dp)
+                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
                         .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -196,10 +301,10 @@ fun TemplateEditorScreen(
         // Visual & Paper Settings
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
-                Text("ظاهر و صفحه‌بندی", style = MaterialTheme.typography.titleSmall, color = SignalYellow)
+                Text("ظاهر و صفحه‌بندی PDF", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("اندازه پیش‌فرض کاغذ", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("اندازه پیش‌فرض کاغذ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = PaperSize.entries,
@@ -210,7 +315,7 @@ fun TemplateEditorScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("تم خروجی PDF", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("تم خروجی PDF", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = PdfTheme.entries,
@@ -221,7 +326,7 @@ fun TemplateEditorScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("سبک سربرگ", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("سبک سربرگ", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = HeaderStyle.entries,
@@ -232,7 +337,7 @@ fun TemplateEditorScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("اندازه فونت فاکتور", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("اندازه فونت فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = FontScalePreset.entries,
@@ -243,9 +348,8 @@ fun TemplateEditorScreen(
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
-                Text("رنگ تاکیدی فاکتور", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("رنگ تاکیدی فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
-                val haptic = LocalHapticFeedback.current
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -259,7 +363,7 @@ fun TemplateEditorScreen(
                                 .clip(CircleShape)
                                 .drawBehind {
                                     drawCircle(
-                                        color = Color.Black.copy(alpha = 0.7f),
+                                        color = Color.Black.copy(alpha = 0.55f),
                                         center = Offset(size.width / 2f, size.height / 2f + 2.dp.toPx()),
                                         radius = size.minDimension * 0.46f
                                     )
@@ -288,7 +392,7 @@ fun TemplateEditorScreen(
                                 }
                                 .border(
                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) Color.White else HairlineBorder,
+                                    color = if (isSelected) Color.White else p.border,
                                     shape = CircleShape
                                 )
                                 .clickable {
@@ -315,7 +419,7 @@ fun TemplateEditorScreen(
         // Seller & Business Info ("اطلاعات فروشگاه شما")
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
-                Text("اطلاعات فروشگاه شما", style = MaterialTheme.typography.titleSmall, color = SignalYellow)
+                Text("اطلاعات فروشگاه شما", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -329,7 +433,7 @@ fun TemplateEditorScreen(
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessName = v) } },
                                 label = { Text("نام فروشگاه / مجموعه (اختیاری)") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(p.wellRadius),
                                 colors = oledTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -340,14 +444,14 @@ fun TemplateEditorScreen(
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessSubtitle = v) } },
                                 label = { Text("شعار یا توضیح کوتاه (اختیاری)") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(p.wellRadius),
                                 colors = oledTextFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = p.border)
 
                     TemplateSwitchRow("نمایش شماره تلفن فروشگاه", template.showBusinessPhone) { v ->
                         onUpdateTemplate { it.copy(showBusinessPhone = v) }
@@ -360,7 +464,7 @@ fun TemplateEditorScreen(
                                 label = { Text("شماره تلفن فروشگاه") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(p.wellRadius),
                                 colors = oledTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -370,7 +474,7 @@ fun TemplateEditorScreen(
                             Text(
                                 text = "لوگوهای کنار شماره تماس",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = p.textSecondary
                             )
                             IconToggleRow(
                                 icon = Icons.Rounded.Call,
@@ -399,7 +503,7 @@ fun TemplateEditorScreen(
                         }
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = p.border)
 
                     IconToggleRow(
                         icon = Icons.Rounded.CameraAlt,
@@ -413,7 +517,7 @@ fun TemplateEditorScreen(
                             onValueChange = { v -> onUpdateTemplate { it.copy(instagramHandle = v) } },
                             label = { Text("آیدی اینستاگرام (مثلاً @myshop)") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -421,14 +525,14 @@ fun TemplateEditorScreen(
                         )
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = p.border)
 
                     OutlinedTextField(
                         value = template.economicCode,
                         onValueChange = { v -> onUpdateTemplate { it.copy(economicCode = v) } },
                         label = { Text("شناسه / کد اقتصادی (اختیاری)") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -437,7 +541,7 @@ fun TemplateEditorScreen(
                         onValueChange = { v -> onUpdateTemplate { it.copy(businessAddress = v) } },
                         label = { Text("آدرس (اختیاری)") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -447,7 +551,7 @@ fun TemplateEditorScreen(
                             onValueChange = { v -> onUpdateTemplate { it.copy(invoicePrefix = v) } },
                             label = { Text("پیشوند شماره") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
@@ -463,7 +567,7 @@ fun TemplateEditorScreen(
                             label = { Text("شماره بعدی") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
@@ -473,7 +577,7 @@ fun TemplateEditorScreen(
                         onValueChange = { v -> onUpdateTemplate { it.copy(footerNote = v) } },
                         label = { Text("متن پاورقی / شرایط پرداخت") },
                         maxLines = 3,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -484,49 +588,49 @@ fun TemplateEditorScreen(
         // Field Visibility & Calculation Toggles
         item {
             OledCard(contentPadding = PaddingValues(14.dp)) {
-                Text("اجزای فاکتور و محاسبات", style = MaterialTheme.typography.titleSmall, color = SignalYellow)
+                Text("اجزای فاکتور و محاسبات", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = "به‌صورت پیش‌فرض موارد دلاری در فاکتور مشتری مخفی هستند و می‌توانید در صفحه پیش‌نمایش PDF هم موقتاً آن‌ها را روشن کنید.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = p.textSecondary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 TemplateSwitchRow("نمایش قیمت دلاری در جدول (اختیاری)", template.showUsdPrices) { v ->
                     onUpdateTemplate { it.copy(showUsdPrices = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش نرخ دلارِ مبنا روی فاکتور (اختیاری)", template.showUsdRate) { v ->
                     onUpdateTemplate { it.copy(showUsdRate = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش ردیف تخفیف و مالیات", template.showDiscountAndTax) { v ->
                     onUpdateTemplate { it.copy(showDiscountAndTax = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش توضیحات زیر نام خدمت", template.showItemDescriptions) { v ->
                     onUpdateTemplate { it.copy(showItemDescriptions = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش کادر مهر و امضا", template.showSignatureBox) { v ->
                     onUpdateTemplate { it.copy(showSignatureBox = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش خطوط عمودی جدول", template.showTableBorders) { v ->
                     onUpdateTemplate { it.copy(showTableBorders = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("نمایش اعداد فارسی", template.usePersianDigits) { v ->
                     onUpdateTemplate { it.copy(usePersianDigits = v) }
                 }
-                HorizontalDivider(color = HairlineBorder)
+                HorizontalDivider(color = p.border)
                 TemplateSwitchRow("بروزرسانی خودکار از TGJU هنگام بازشدن", rateState.autoFetchOnStart) { v ->
                     onSetAutoFetch(v)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("رند کردن مبالغ تومانی", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("رند کردن مبالغ تومانی", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = RoundingMode.entries,
@@ -548,7 +652,7 @@ fun TemplateEditorScreen(
                     label = { Text("درصد مالیات پیش‌فرض (٪)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -576,6 +680,7 @@ private fun TemplateSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val p = AppTheme.palette
     val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
@@ -591,7 +696,7 @@ private fun TemplateSwitchRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextPrimary,
+            color = p.textPrimary,
             modifier = Modifier.weight(1f)
         )
         SkeuoSwitch(
@@ -609,6 +714,7 @@ private fun IconToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val p = AppTheme.palette
     val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
@@ -638,7 +744,7 @@ private fun IconToggleRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
-            color = TextPrimary,
+            color = p.textPrimary,
             modifier = Modifier.weight(1f)
         )
         SkeuoSwitch(
@@ -654,14 +760,15 @@ private fun LiveMiniInvoicePreview(
     rateToman: Long,
     modifier: Modifier = Modifier
 ) {
-    val isDark = template.pdfTheme == com.example.data.model.PdfTheme.OLED_DARK
+    val isDark = template.pdfTheme == PdfTheme.OLED_DARK
     val bg = if (isDark) Color(0xFF000000) else Color.White
     val cardBg = if (isDark) Color(0xFF131317) else Color(0xFFF6F6F9)
     val ink = if (isDark) Color.White else Color(0xFF111114)
     val muted = if (isDark) Color(0xFFA0A0AA) else Color(0xFF666672)
     val border = if (isDark) Color(0xFF2B2B32) else Color(0xFFDCDCE2)
     val rawAccent = Color(template.accentColorHex)
-    val accent = if (isDark && template.accentColorHex == 0xFF18181BL) SignalYellow else rawAccent
+    val pdfYellow = Color(0xFFFCD535)
+    val accent = if (isDark && template.accentColorHex == 0xFF18181BL) pdfYellow else rawAccent
     val onAccent = if (template.accentColorHex == 0xFFD99B00L || (isDark && template.accentColorHex == 0xFF18181BL)) Color.Black else Color.White
     val useFa = template.usePersianDigits
     val sampleToman = Formatters.convertUsdToToman(35.0, rateToman, template.roundingMode)
@@ -687,7 +794,6 @@ private fun LiveMiniInvoicePreview(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Header preview
             val hasContactIcons = template.showBusinessPhone && template.businessPhone.isNotBlank()
             val hasInsta = template.showInstagram && template.instagramHandle.isNotBlank()
             when (template.headerStyle) {
@@ -698,24 +804,14 @@ private fun LiveMiniInvoicePreview(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            if (template.showBusinessName && template.businessName.isNotBlank()) {
-                                Text(
-                                    text = template.businessName,
-                                    color = ink,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            } else {
-                                Text(
-                                    text = "فاکتور فروش",
-                                    color = ink,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                            }
+                            Text(
+                                text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
+                                color = ink,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
                                 Text(
                                     text = template.businessSubtitle,
@@ -812,7 +908,6 @@ private fun LiveMiniInvoicePreview(
                 }
             }
 
-            // Customer & Rate mini box
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -833,7 +928,6 @@ private fun LiveMiniInvoicePreview(
                 }
             }
 
-            // Table header mini
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -842,15 +936,14 @@ private fun LiveMiniInvoicePreview(
                     .padding(horizontal = 5.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("شرح خدمت", color = SignalYellow, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
+                Text("شرح خدمت", color = pdfYellow, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
                 if (template.showUsdPrices) {
-                    Text("دلاری", color = SignalYellow, fontSize = 6.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
+                    Text("دلاری", color = pdfYellow, fontSize = 6.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
                 }
-                Text("جمع کل", color = SignalYellow, fontSize = 6.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Text("جمع کل", color = pdfYellow, fontSize = 6.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             }
 
-            // Sample rows
-            listOf("طراحی UI/UX" to 35.0, "راه‌اندازی سرور" to 65.0).forEach { (title, usd) ->
+            listOf("نصب نئون سفارشی" to 35.0, "میکس و مسترینگ" to 65.0).forEach { (title, usd) ->
                 val t = Formatters.convertUsdToToman(usd, rateToman, template.roundingMode)
                 Row(
                     modifier = Modifier
@@ -874,7 +967,6 @@ private fun LiveMiniInvoicePreview(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Total mini pill (with subtle strikethrough + OFF preview when showDiscountAndTax is enabled)
             Column(
                 modifier = Modifier
                     .fillMaxWidth(0.72f)

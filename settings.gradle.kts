@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DollarFactor"
+rootProject.name = "FACToR"
 
 include(":app")

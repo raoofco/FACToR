@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -48,8 +48,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,12 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -78,33 +74,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
+import com.example.ui.components.AnimatedPriceText
 import com.example.ui.components.OledCard
 import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.RateSourcePill
 import com.example.ui.components.SegmentedPillSelector
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
-import com.example.ui.components.skeuoRaisedSurface
 import com.example.ui.components.skeuoRecessedWell
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.InnerRimBottom
-import com.example.ui.theme.LiveGreen
-import com.example.ui.theme.OnYellowText
-import com.example.ui.theme.RaisedBottom
-import com.example.ui.theme.RaisedTop
-import com.example.ui.theme.RecessedWell
-import com.example.ui.theme.RimHighlight
-import com.example.ui.theme.SignalYellow
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.YellowTintContainer
+import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
 
 @Composable
@@ -112,7 +95,9 @@ fun HomeScreen(
     rateState: RateState,
     services: List<ServiceEntity>,
     template: InvoiceTemplate,
+    appThemeMode: AppThemeMode,
     cartCount: Int,
+    onCycleTheme: () -> Unit,
     onRefreshTgju: () -> Unit,
     onSwitchToTgju: () -> Unit,
     onSetManualRate: (Long) -> Unit,
@@ -121,6 +106,7 @@ fun HomeScreen(
     onOpenServices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = AppTheme.palette
     val useFa = template.usePersianDigits
     val haptic = LocalHapticFeedback.current
     var showManualDialog by remember { mutableStateOf(false) }
@@ -143,91 +129,132 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
-                                .drawBehind {
-                                    drawCircle(SignalYellow.copy(alpha = 0.28f), size.minDimension * 0.95f)
-                                    drawCircle(SignalYellow, size.minDimension * 0.48f)
-                                }
+                                .size(10.dp)
+                                .clip(if (p.mode == AppThemeMode.BINANCE) RoundedCornerShape(3.dp) else CircleShape)
+                                .background(p.primary)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "دلارفاکتور",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 4f)
-                            ),
-                            color = TextPrimary,
+                            text = "FACToR",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = p.textPrimary,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    Text(
-                        text = template.businessName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (template.showBusinessName && template.businessName.isNotBlank()) {
+                        Text(
+                            text = template.businessName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = p.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                // Tactile Raised Cart Shortcut Key
-                val cartInteraction = remember { MutableInteractionSource() }
-                val cartPressed by cartInteraction.collectIsPressedAsState()
-                val cartOffset by animateDpAsState(
-                    targetValue = if (cartPressed) 1.5.dp else 0.dp,
-                    animationSpec = spring(stiffness = 900f),
-                    label = "cart_key_press"
-                )
-                Box(
-                    modifier = Modifier
-                        .offset(y = cartOffset)
-                        .skeuoRaisedSurface(
-                            cornerRadius = 13.dp,
-                            topColor = if (cartCount > 0) Color(0xFF2C2504) else Color(0xFF202027),
-                            bottomColor = if (cartCount > 0) Color(0xFF1A1602) else Color(0xFF121216),
-                            rimColor = if (cartCount > 0) SignalYellow.copy(alpha = 0.55f) else RimHighlight,
-                            elevationDp = if (cartPressed) 1.dp else 3.dp,
-                            bottomLipDp = if (cartPressed) 0.5.dp else 2.dp
-                        )
-                        .clip(RoundedCornerShape(13.dp))
-                        .clickable(
-                            interactionSource = cartInteraction,
-                            indication = null
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenInvoices()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .testTag("home_cart_shortcut")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // 1-tap theme cycle pill (Binance -> iPhone Glass -> FlClash)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(p.buttonRadius))
+                            .background(p.surface)
+                            .border(1.dp, p.border, RoundedCornerShape(p.buttonRadius))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCycleTheme()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                            .testTag("home_theme_cycle_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            contentDescription = "فاکتور جاری",
-                            tint = if (cartCount > 0) SignalYellow else TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (cartCount > 0) {
-                                "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
-                            } else {
-                                "فاکتور جدید"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (cartCount > 0) SignalYellow else TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = "تغییر تم",
+                                tint = p.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = when (appThemeMode) {
+                                    AppThemeMode.BINANCE -> "Binance"
+                                    AppThemeMode.IPHONE_GLASS -> "Glass"
+                                    AppThemeMode.FLCLASH -> "FlClash"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Cart Shortcut
+                    val cartInteraction = remember { MutableInteractionSource() }
+                    val cartPressed by cartInteraction.collectIsPressedAsState()
+                    val cartOffset by animateDpAsState(
+                        targetValue = if (cartPressed) 1.5.dp else 0.dp,
+                        animationSpec = spring(stiffness = 900f),
+                        label = "cart_key_press"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .offset(y = cartOffset)
+                            .clip(RoundedCornerShape(p.buttonRadius))
+                            .background(if (cartCount > 0) p.accentContainer else p.surface)
+                            .border(
+                                1.dp,
+                                if (cartCount > 0) p.primary.copy(alpha = 0.65f) else p.border,
+                                RoundedCornerShape(p.buttonRadius)
+                            )
+                            .clickable(
+                                interactionSource = cartInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenInvoices()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 10.dp)
+                            .testTag("home_cart_shortcut")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                contentDescription = "فاکتور جاری",
+                                tint = if (cartCount > 0) p.primary else p.textSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = if (cartCount > 0) {
+                                    "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
+                                } else {
+                                    "فاکتور"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (cartCount > 0) p.primary else p.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Hardware Bezel Hero USD Rate Card
+        // Hero USD Rate Card
         item {
             HeroRateCard(
                 rateState = rateState,
@@ -240,17 +267,17 @@ fun HomeScreen(
             )
         }
 
-        // Error inline recessed notice (if tgju failed)
+        // Error inline notice
         item {
             AnimatedVisibility(visible = rateState.lastError != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .skeuoRecessedWell(
-                            cornerRadius = 14.dp,
-                            topColor = Color(0xFF1F0C0E),
-                            bottomColor = Color(0xFF160A0B),
-                            focusedRingColor = DangerRed.copy(alpha = 0.5f)
+                            cornerRadius = p.wellRadius,
+                            topColor = p.dangerContainer,
+                            bottomColor = p.dangerContainer,
+                            focusedRingColor = p.danger.copy(alpha = 0.55f)
                         )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
@@ -258,14 +285,14 @@ fun HomeScreen(
                         Text(
                             text = rateState.lastError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFCA5A5),
+                            color = p.danger,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "نرخ دستی",
                             style = MaterialTheme.typography.labelSmall,
-                            color = SignalYellow,
+                            color = p.primary,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -280,9 +307,9 @@ fun HomeScreen(
             }
         }
 
-        // Instant Quick Converter Deck
+        // Instant Quick Converter Card
         item {
-            OledCard(contentPadding = PaddingValues(14.dp), cornerRadius = 18.dp) {
+            OledCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -290,14 +317,15 @@ fun HomeScreen(
                     Icon(
                         imageVector = Icons.Rounded.CurrencyExchange,
                         contentDescription = null,
-                        tint = SignalYellow,
+                        tint = p.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "مبدل سریع دلار به تومان",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -310,10 +338,10 @@ fun HomeScreen(
                         value = converterUsdText,
                         onValueChange = { converterUsdText = Formatters.sanitizeNumberInput(it, allowDecimal = true) },
                         label = { Text("مبلغ (دلار)") },
-                        prefix = { Text("$", color = SignalYellow, fontWeight = FontWeight.Bold) },
+                        prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
                         modifier = Modifier
                             .weight(0.45f)
@@ -323,29 +351,23 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .weight(0.55f)
-                            .skeuoRecessedWell(
-                                cornerRadius = 12.dp,
-                                topColor = Color(0xFF0A0901),
-                                bottomColor = Color(0xFF171403),
-                                focusedRingColor = SignalYellow.copy(alpha = 0.4f)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                            .clip(RoundedCornerShape(p.wellRadius))
+                            .background(p.well)
+                            .border(1.dp, p.primary.copy(alpha = 0.42f), RoundedCornerShape(p.wellRadius))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Column {
                             Text(
                                 text = "معادل تومانی",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = p.textSecondary
                             )
-                            Text(
+                            AnimatedPriceText(
                                 text = Formatters.formatToman(convertedQuickToman, useFa, withUnit = true),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    shadow = Shadow(SignalYellow.copy(alpha = 0.25f), Offset(0f, 1f), 6f)
-                                ),
-                                color = SignalYellow,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = p.primary,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                     }
@@ -365,7 +387,7 @@ fun HomeScreen(
                 Text(
                     text = "لیست قیمت روز خدمات",
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = p.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Row(
@@ -379,15 +401,16 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "مدیریت",
+                        text = "مدیریت (${Formatters.formatNumber(services.size, useFa)})",
                         style = MaterialTheme.typography.labelMedium,
-                        color = SignalYellow
+                        color = p.primary,
+                        fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "مدیریت خدمات",
-                        tint = SignalYellow,
+                        tint = p.primary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -400,13 +423,13 @@ fun HomeScreen(
                     Text(
                         text = "هنوز خدمتی ثبت نشده است",
                         style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary
+                        color = p.textPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "خدمات خود را با قیمت دلاری اضافه کنید تا همیشه به نرخ روز تبدیل شوند.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = p.textSecondary
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     YellowPrimaryButton(
@@ -418,16 +441,17 @@ fun HomeScreen(
             }
         } else {
             items(services, key = { it.id }) { service ->
-                val tomanPrice = Formatters.convertUsdToToman(
-                    usd = service.usdPrice,
-                    usdRateToman = rateState.activeRateToman,
-                    rounding = template.roundingMode
-                )
+                val tomanPrice = remember(service.usdPrice, rateState.activeRateToman, template.roundingMode) {
+                    Formatters.convertUsdToToman(
+                        usd = service.usdPrice,
+                        usdRateToman = rateState.activeRateToman,
+                        rounding = template.roundingMode
+                    )
+                }
                 OledCard(
-                    cornerRadius = 14.dp,
-                    elevationDp = 3.dp,
-                    bottomLipDp = 1.5.dp,
-                    contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                    modifier = Modifier.animateItem(),
+                    cornerRadius = p.cardRadius,
+                    contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -437,7 +461,8 @@ fun HomeScreen(
                             Text(
                                 text = service.name,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
+                                color = p.textPrimary,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -449,21 +474,20 @@ fun HomeScreen(
                                 Text(
                                     text = Formatters.formatUsd(service.usdPrice, useFa),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SignalYellow,
+                                    color = p.gold,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .skeuoRecessedWell(
-                                            cornerRadius = 5.dp,
-                                            topColor = Color(0xFF0A0901),
-                                            bottomColor = Color(0xFF1A1602)
-                                        )
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(p.gold.copy(alpha = 0.14f))
+                                        .border(0.8.dp, p.gold.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
                                         .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                 )
                                 Text(
-                                    text = "هر ${service.unit}",
+                                    text = if (service.category.isNotBlank()) "${service.category} • ${service.unit}" else "هر ${service.unit}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextTertiary,
-                                    maxLines = 1
+                                    color = p.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -477,14 +501,14 @@ fun HomeScreen(
                             Text(
                                 text = Formatters.formatToman(tomanPrice, useFa),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary,
+                                color = p.textPrimary,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1
                             )
                             Text(
-                                text = "تومان",
+                                text = "ت",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
+                                color = p.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -499,7 +523,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "افزودن به فاکتور",
-                                tint = OnYellowText,
+                                tint = p.onPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -532,57 +556,48 @@ private fun HeroRateCard(
     onOpenManual: () -> Unit,
     onSwitchSource: (RateSource) -> Unit
 ) {
+    val p = AppTheme.palette
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_rate_card_bg)
     } else null
 
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh_spin")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spin_angle"
-    )
+    // Only animate the refresh spinner while actively refreshing
+    val spinAngle = if (rateState.isRefreshing) {
+        val infiniteTransition = rememberInfiniteTransition(label = "refresh_spin")
+        val angle by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "spin_angle"
+        )
+        angle
+    } else 0f
 
-    // Raised Matte Hardware Bezel wrapping a recessed LCD display cavity
+    val heroRadius = if (p.mode == AppThemeMode.BINANCE) 14.dp else p.cardRadius + 2.dp
+    val heroShape = remember(heroRadius) { RoundedCornerShape(heroRadius) }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .skeuoRaisedSurface(
-                cornerRadius = 24.dp,
-                topColor = Color(0xFF1D1D24),
-                bottomColor = RaisedBottom,
-                rimColor = Color(0xFF3A3A46),
-                elevationDp = 6.dp,
-                bottomLipDp = 3.dp
-            )
-            .clip(RoundedCornerShape(24.dp))
+            .clip(heroShape)
+            .background(p.heroBackgroundBrush, heroShape)
+            .border(1.dp, if (p.isGlass) p.cardBorderBrush else androidx.compose.ui.graphics.SolidColor(p.border), heroShape)
     ) {
-        AsyncImage(
-            model = R.drawable.img_rate_card_bg,
-            contentDescription = null,
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(0.32f)
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF1A1A22).copy(alpha = 0.55f),
-                            Color(0xFF0E0E12).copy(alpha = 0.88f)
-                        )
-                    )
-                )
-        )
+        if (p.isGlass) {
+            AsyncImage(
+                model = R.drawable.img_rate_card_bg,
+                contentDescription = null,
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(0.14f)
+            )
+        }
 
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -591,53 +606,49 @@ private fun HeroRateCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "نرخ مبنای دلار آمریکا",
+                    text = "نرخ مبنای دلار آمریکا (USD)",
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextSecondary
+                    color = p.textSecondary,
+                    fontWeight = FontWeight.Medium
                 )
                 RateSourcePill(source = rateState.source)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Recessed Digital LCD Cavity for the live USD figure
+            // Primary numeric readout well
+            val wellShape = remember(p.wellRadius) { RoundedCornerShape(p.wellRadius + 2.dp) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .skeuoRecessedWell(
-                        cornerRadius = 16.dp,
-                        topColor = Color(0xFF030304),
-                        bottomColor = Color(0xFF0B0A05),
-                        bottomRimColor = Color(0xFF2B2817)
+                    .clip(wellShape)
+                    .background(p.well, wellShape)
+                    .border(
+                        1.dp,
+                        if (p.mode == AppThemeMode.BINANCE) p.border else p.primary.copy(alpha = 0.35f),
+                        wellShape
                     )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Column {
                     Row(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        AnimatedPriceText(
                             text = Formatters.formatToman(rateState.activeRateToman, useFa),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                shadow = Shadow(
-                                    color = SignalYellow.copy(alpha = 0.35f),
-                                    offset = Offset(0f, 0f),
-                                    blurRadius = 14f
-                                )
-                            ),
-                            color = SignalYellow,
+                            style = MaterialTheme.typography.displayLarge,
+                            color = if (p.mode == AppThemeMode.BINANCE) p.textPrimary else p.primary,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = "تومان",
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
+                            color = p.textSecondary,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }
 
-                    // Secondary meta row inside the LCD well
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -649,8 +660,13 @@ private fun HeroRateCard(
                         val changePct = rateState.tgjuChangePercent
                         if (rateState.source == RateSource.TGJU && change != null) {
                             val isDown = change < 0
-                            val tint = if (isDown) LiveGreen else DangerRed
+                            // Binance trading palette: green for up/positive change, red for down
+                            val tint = if (isDown) p.danger else p.positive
                             Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isDown) p.dangerContainer else p.positiveContainer)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -658,7 +674,7 @@ private fun HeroRateCard(
                                     imageVector = if (isDown) Icons.Rounded.TrendingDown else Icons.Rounded.TrendingUp,
                                     contentDescription = null,
                                     tint = tint,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = changePct ?: Formatters.formatToman(kotlin.math.abs(change), useFa),
@@ -675,7 +691,7 @@ private fun HeroRateCard(
                                 "تنظیم شده به‌صورت دستی"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = p.textSecondary
                         )
                     }
 
@@ -685,12 +701,12 @@ private fun HeroRateCard(
                             Text(
                                 text = "کف: ${Formatters.formatToman(rateState.tgjuLowToman, useFa)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextTertiary
+                                color = p.positive
                             )
                             Text(
                                 text = "سقف: ${Formatters.formatToman(rateState.tgjuHighToman, useFa)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextTertiary
+                                color = p.danger
                             )
                         }
                     }
@@ -736,12 +752,12 @@ private fun HeroRateCard(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = null,
-                            tint = SignalYellow,
+                            tint = p.textPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    borderColor = SignalYellow.copy(alpha = 0.4f),
-                    contentColor = SignalYellow,
+                    borderColor = p.border,
+                    contentColor = p.textPrimary,
                     modifier = Modifier.weight(1f),
                     testTag = "manual_rate_button"
                 )
@@ -758,6 +774,7 @@ private fun ManualRateBottomSheet(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit
 ) {
+    val p = AppTheme.palette
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     var rateText by remember { mutableStateOf(currentRate.toString()) }
@@ -766,8 +783,8 @@ private fun ManualRateBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = GraphiteSurface,
-        contentColor = TextPrimary
+        containerColor = p.surfaceSolid,
+        contentColor = p.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -785,10 +802,10 @@ private fun ManualRateBottomSheet(
                 value = rateText,
                 onValueChange = { rateText = Formatters.sanitizeNumberInput(it) },
                 label = { Text("قیمت هر ۱ دلار به تومان") },
-                suffix = { Text("تومان", color = SignalYellow) },
+                suffix = { Text("تومان", color = p.primary) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -798,13 +815,13 @@ private fun ManualRateBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .skeuoRecessedWell(cornerRadius = 10.dp)
+                        .skeuoRecessedWell(cornerRadius = p.wellRadius)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = "معادل: ${Formatters.formatToman(parsed, useFa, withUnit = true)}  (${Formatters.formatToman(parsed * 10, useFa)} ریال)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SignalYellow
+                        color = p.primary
                     )
                 }
             }
@@ -816,14 +833,9 @@ private fun ManualRateBottomSheet(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .skeuoRaisedSurface(
-                                cornerRadius = 10.dp,
-                                topColor = Color(0xFF23232B),
-                                bottomColor = Color(0xFF15151A),
-                                elevationDp = 2.dp,
-                                bottomLipDp = 1.5.dp
-                            )
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(p.wellRadius))
+                            .background(p.surfaceElevated)
+                            .border(1.dp, p.border, RoundedCornerShape(p.wellRadius))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val next = (parsed + delta).coerceAtLeast(1000L)
@@ -835,7 +847,7 @@ private fun ManualRateBottomSheet(
                         Text(
                             text = lbl,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (delta > 0) SignalYellow else TextSecondary,
+                            color = if (delta > 0) p.positive else p.danger,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -857,13 +869,13 @@ private fun ManualRateBottomSheet(
 
 @Composable
 fun oledTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = SignalYellow,
-    unfocusedBorderColor = InnerRimBottom,
-    focusedLabelColor = SignalYellow,
-    unfocusedLabelColor = TextSecondary,
-    cursorColor = SignalYellow,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    focusedContainerColor = RecessedWell,
-    unfocusedContainerColor = RecessedWell
+    focusedBorderColor = AppTheme.palette.primary,
+    unfocusedBorderColor = AppTheme.palette.border,
+    focusedLabelColor = AppTheme.palette.primary,
+    unfocusedLabelColor = AppTheme.palette.textSecondary,
+    cursorColor = AppTheme.palette.primary,
+    focusedTextColor = AppTheme.palette.textPrimary,
+    unfocusedTextColor = AppTheme.palette.textPrimary,
+    focusedContainerColor = AppTheme.palette.well,
+    unfocusedContainerColor = AppTheme.palette.well
 )

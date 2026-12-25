@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
 import com.example.data.model.InvoiceTemplate
@@ -26,6 +27,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class SettingsStore(private val context: Context) {
 
     private object Keys {
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val SERVICES_CATALOG_V2_SEEDED = booleanPreferencesKey("services_catalog_v2_seeded")
+
         val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
         val RATE_SOURCE = stringPreferencesKey("rate_source")
         val TGJU_LAST_RATE = longPreferencesKey("tgju_last_rate")
@@ -67,6 +71,26 @@ class SettingsStore(private val context: Context) {
         val USE_PERSIAN_DIGITS = booleanPreferencesKey("tpl_use_persian_digits")
         val DEFAULT_TAX_PERCENT = doublePreferencesKey("tpl_default_tax_percent")
         val ROUNDING_MODE = stringPreferencesKey("tpl_rounding_mode")
+    }
+
+    val appThemeModeFlow: Flow<AppThemeMode> = context.dataStore.data.map { p ->
+        AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name)
+    }
+
+    val catalogV2SeededFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.SERVICES_CATALOG_V2_SEEDED] ?: false
+    }
+
+    suspend fun saveAppThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { p ->
+            p[Keys.APP_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun markCatalogV2Seeded() {
+        context.dataStore.edit { p ->
+            p[Keys.SERVICES_CATALOG_V2_SEEDED] = true
+        }
     }
 
     val rateStateFlow: Flow<RateState> = context.dataStore.data.map { p ->

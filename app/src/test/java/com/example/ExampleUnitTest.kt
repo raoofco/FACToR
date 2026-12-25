@@ -72,12 +72,20 @@ class ExampleUnitTest {
 
     @Test
     fun ceilToNoLoss50_roundsUpCorrectly() {
-        assertEquals(150L, Formatters.ceilToNoLoss50(110L))
-        assertEquals(200L, Formatters.ceilToNoLoss50(160L))
-        assertEquals(150L, Formatters.ceilToNoLoss50(150L))
+        assertEquals(50_000L, Formatters.ceilToNoLoss50(110L))
+        assertEquals(50_000L, Formatters.ceilToNoLoss50(50_000L))
         assertEquals(150_000L, Formatters.ceilToNoLoss50(110_000L))
         assertEquals(200_000L, Formatters.ceilToNoLoss50(160_000L))
         assertEquals(0L, Formatters.ceilToNoLoss50(0L))
+    }
+
+    @Test
+    fun remainderTo50kCustomerFavor_floorsAbove50kOnly() {
+        assertEquals(10_000L, Formatters.remainderTo50kCustomerFavor(110_000L))
+        assertEquals(30_000L, Formatters.remainderTo50kCustomerFavor(180_000L))
+        assertEquals(0L, Formatters.remainderTo50kCustomerFavor(150_000L))
+        assertEquals(0L, Formatters.remainderTo50kCustomerFavor(30_000L))
+        assertEquals(0L, Formatters.remainderTo50kCustomerFavor(50_000L))
     }
 
     @Test
@@ -86,4 +94,35 @@ class ExampleUnitTest {
         assertEquals("20% OFF", Formatters.formatOffBadge(20.02))
         assertEquals("12.5% OFF", Formatters.formatOffBadge(12.5))
     }
+
+    @Test
+    fun starterServices_coversAllFourRequestedCategories() {
+        val items = com.example.data.local.AppDatabase.starterServices()
+        val categories = items.map { it.category }.toSet()
+        assertEquals(
+            setOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی"),
+            categories
+        )
+        org.junit.Assert.assertTrue(items.size >= 20)
+        org.junit.Assert.assertTrue(items.all { it.usdPrice > 0.0 && it.name.isNotBlank() && it.unit.isNotBlank() })
+    }
+
+    @Test
+    fun appThemes_defineThreeDistinctPalettesWithExactBinancePrimary() {
+        val binance = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.BINANCE)
+        val glass = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.IPHONE_GLASS)
+        val flclash = com.example.ui.theme.paletteForMode(com.example.data.model.AppThemeMode.FLCLASH)
+
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFCD535), binance.primary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF181A20), binance.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1E2329), binance.surface)
+        org.junit.Assert.assertTrue(glass.isGlass && glass.showAmbientOrbs)
+        org.junit.Assert.assertFalse(binance.showAmbientOrbs)
+        org.junit.Assert.assertFalse(flclash.showAmbientOrbs)
+        org.junit.Assert.assertEquals(
+            3,
+            setOf(binance.primary, glass.primary, flclash.primary).size
+        )
+    }
 }
+

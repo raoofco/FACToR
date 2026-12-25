@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
+import com.example.data.model.AppThemeMode
 import com.example.data.model.DraftInvoiceItem
 import com.example.data.model.InvoiceEntity
 import com.example.data.model.InvoiceItemEntity
@@ -19,6 +20,8 @@ import com.example.data.network.TgjuResult
 import com.example.data.repository.AppRepository
 import com.example.util.Formatters
 import com.example.util.PersianDateUtils
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -109,11 +112,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
-    val template: StateFlow<InvoiceTemplate> = repository.template.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = InvoiceTemplate()
-    )
+    private val _appThemeMode = MutableStateFlow(AppThemeMode.BINANCE)
+    val appThemeMode: StateFlow<AppThemeMode> = _appThemeMode.asStateFlow()
+
+    private val _template = MutableStateFlow(InvoiceTemplate())
+    val template: StateFlow<InvoiceTemplate> = _template.asStateFlow()
+
+    private val _templateResetVersion = MutableStateFlow(0)
+    val templateResetVersion: StateFlow<Int> = _templateResetVersion.asStateFlow()
+
+    private var saveTemplateJob: Job? = null
 
     val invoices: StateFlow<List<InvoiceWithItems>> = repository.invoices.stateIn(
         scope = viewModelScope,
@@ -137,7 +145,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            _appThemeMode.value = repository.appThemeMode.first()
+            repository.upgradeDefaultServicesIfNeeded()
             val tpl = repository.template.first()
+            _template.value = tpl
+            _templateResetVersion.update { it + 1 }
             _draft.update { it.copy(paperSize = tpl.defaultPaperSize, taxPercent = tpl.defaultTaxPercent) }
 
             val initialRate = repository.rateState.first()
@@ -145,6 +157,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshRateFromTgju(silentOnError = true)
             }
         }
+    }
+
+    fun setAppThemeMode(mode: AppThemeMode) {
+        _appThemeMode.value = mode
+        viewModelScope.launch {
+            repository.saveAppThemeMode(mode)
+        }
+    }
+
+    fun cycleAppThemeMode() {
+        val entries = AppThemeMode.entries
+        val next = entries[(entries.indexOf(_appThemeMode.value) + 1) % entries.size]
+        setAppThemeMode(next)
+    }
+
+    override fun onCleared() {
+        saveTemplateJob?.cancel()
+        super.onCleared()
     }
 
     fun selectTab(tab: AppTab) {
@@ -222,17 +252,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ===== Template =====
+    // ===== Template (optimistic in-memory + debounced DataStore flush) =====
     fun updateTemplate(transform: (InvoiceTemplate) -> InvoiceTemplate) {
-        val updated = transform(template.value)
-        viewModelScope.launch {
+        val updated = transform(_template.value)
+        _template.value = updated
+        saveTemplateJob?.cancel()
+        saveTemplateJob = viewModelScope.launch {
+            delay(280L)
             repository.saveTemplate(updated)
         }
     }
 
     fun resetTemplateToDefaults() {
+        saveTemplateJob?.cancel()
+        val defaults = InvoiceTemplate()
+        _template.value = defaults
+        _templateResetVersion.update { it + 1 }
         viewModelScope.launch {
-            repository.saveTemplate(InvoiceTemplate())
+            repository.saveTemplate(defaults)
             _snackbar.emit("قالب فاکتور به حالت پیش‌فرض بازنشانی شد")
         }
     }
@@ -356,14 +393,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val subtotal = convertedItems.sumOf { it.lineTotalToman }
         val noLossMarkup = (subtotal - originalSubtotal).coerceAtLeast(0L)
         val extraPercentDisc = ((originalSubtotal * draftState.discountPercent) / 100.0).roundToLong()
-        val discountAmount = (noLossMarkup + extraPercentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
+        val baseDiscount = (noLossMarkup + extraPercentDisc + draftState.discountFixedToman).coerceIn(0L, subtotal)
+        val tentativeAfterDiscount = (subtotal - baseDiscount).coerceAtLeast(0L)
+
+        // Floor payable down to a multiple of 50,000 Toman in the customer's favor when discounted
+        val customerFavorRemainder = if (baseDiscount > 0L) {
+            Formatters.remainderTo50kCustomerFavor(tentativeAfterDiscount)
+        } else 0L
+
+        val discountAmount = (baseDiscount + customerFavorRemainder).coerceIn(0L, subtotal)
         val effDiscountPercent = if (subtotal > 0L && discountAmount > 0L) {
             (discountAmount.toDouble() * 100.0) / subtotal.toDouble()
         } else 0.0
         val afterDiscount = (subtotal - discountAmount).coerceAtLeast(0L)
         val effTax = if (draftState.useCustomTax) draftState.taxPercent else tpl.defaultTaxPercent
         val taxAmount = ((afterDiscount * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
-        val total = Formatters.roundToman(afterDiscount + taxAmount, tpl.roundingMode)
+        val total = if (baseDiscount > 0L && taxAmount == 0L) {
+            afterDiscount
+        } else {
+            Formatters.roundToman(afterDiscount + taxAmount, tpl.roundingMode)
+        }
         return ComputedDraftTotals(
             items = convertedItems,
             originalSubtotalToman = originalSubtotal,
@@ -419,11 +468,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!target.isDraft || target.isSample) return
         viewModelScope.launch {
             val isNew = target.invoice.id == 0L
+            saveTemplateJob?.cancel()
+            repository.saveTemplate(_template.value)
             val savedId = repository.saveInvoice(
                 invoice = target.invoice.copy(paperSize = target.paperSize.name),
                 items = target.items,
                 incrementCounter = isNew
             )
+            if (isNew) {
+                _template.update { it.copy(nextInvoiceNumber = it.nextInvoiceNumber + 1) }
+                _templateResetVersion.update { it + 1 }
+            }
             _previewTarget.value = target.copy(
                 invoice = target.invoice.copy(id = savedId, paperSize = target.paperSize.name),
                 isDraft = false

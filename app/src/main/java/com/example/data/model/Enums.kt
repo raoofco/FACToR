@@ -57,6 +57,16 @@ enum class PdfTheme(val label: String) {
     }
 }
 
+enum class AppThemeMode(val label: String, val subtitle: String) {
+    BINANCE("Binance", "پالت دقیق اندروید بایننس"),
+    IPHONE_GLASS("Glass آیفون", "شیشه‌ای شفاف و شناور"),
+    FLCLASH("FlClash 0.9.7", "متریال ۳ تمیز و مدرن");
+
+    companion object {
+        fun fromName(name: String): AppThemeMode = entries.firstOrNull { it.name == name } ?: BINANCE
+    }
+}
+
 data class InvoiceAccentOption(
     val name: String,
     val hex: Long,

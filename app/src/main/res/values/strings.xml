@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">دلارفاکتور</string>
+    <string name="app_name">FACToR</string>
     <string name="nav_home">نرخ و خدمات</string>
     <string name="nav_services">مدیریت خدمات</string>
     <string name="nav_invoices">فاکتور</string>

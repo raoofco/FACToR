@@ -6,57 +6,70 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppThemeMode
 
-private val MatteSkeuoColorScheme = darkColorScheme(
-    primary = SignalYellow,
-    onPrimary = OnYellowText,
-    primaryContainer = YellowTintContainer,
-    onPrimaryContainer = SignalYellow,
-    secondary = AmberGold,
-    onSecondary = OnYellowText,
-    secondaryContainer = YellowNavIndicator,
-    onSecondaryContainer = SignalYellow,
-    tertiary = LiveGreen,
-    onTertiary = OnYellowText,
-    background = OledBlack,
-    onBackground = TextPrimary,
-    surface = OledBlack,
-    onSurface = TextPrimary,
-    surfaceVariant = GraphiteSurface,
-    onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = RecessedWell,
-    surfaceContainerLow = CarbonSurface,
-    surfaceContainer = GraphiteSurface,
-    surfaceContainerHigh = ElevatedSurface,
-    surfaceContainerHighest = HigherSurface,
-    outline = HairlineBorder,
-    outlineVariant = HairlineBorder,
-    error = DangerRed,
-    onError = TextPrimary,
-    errorContainer = DangerRedContainer,
-    onErrorContainer = DangerRed
-)
+val LocalAppPalette = staticCompositionLocalOf<AppThemePalette> { BinancePalette }
 
-private val DollarFactorShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
-)
+object AppTheme {
+    val palette: AppThemePalette
+        @Composable get() = LocalAppPalette.current
+}
 
 @Composable
 fun DollarFactorTheme(
+    themeMode: AppThemeMode = AppThemeMode.BINANCE,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    val palette = paletteForMode(themeMode)
+    val colorScheme = darkColorScheme(
+        primary = palette.primary,
+        onPrimary = palette.onPrimary,
+        primaryContainer = palette.accentContainer,
+        onPrimaryContainer = palette.primary,
+        secondary = palette.secondary,
+        onSecondary = palette.onPrimary,
+        secondaryContainer = palette.navIndicator,
+        onSecondaryContainer = palette.textPrimary,
+        tertiary = palette.positive,
+        onTertiary = palette.onPrimary,
+        background = palette.background,
+        onBackground = palette.textPrimary,
+        surface = palette.background,
+        onSurface = palette.textPrimary,
+        surfaceVariant = palette.surface,
+        onSurfaceVariant = palette.textSecondary,
+        surfaceContainerLowest = palette.well,
+        surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surfaceSolid,
+        surfaceContainerHigh = palette.surfaceElevated,
+        surfaceContainerHighest = palette.surfaceHigher,
+        outline = palette.border,
+        outlineVariant = palette.border,
+        error = palette.danger,
+        onError = palette.textPrimary,
+        errorContainer = palette.dangerContainer,
+        onErrorContainer = palette.danger
+    )
+    val shapes = Shapes(
+        extraSmall = RoundedCornerShape(palette.wellRadius * 0.7f),
+        small = RoundedCornerShape(palette.wellRadius),
+        medium = RoundedCornerShape(palette.cardRadius),
+        large = RoundedCornerShape(palette.cardRadius + 4.dp),
+        extraLarge = RoundedCornerShape(28.dp)
+    )
+
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalAppPalette provides palette
+    ) {
         MaterialTheme(
-            colorScheme = MatteSkeuoColorScheme,
+            colorScheme = colorScheme,
             typography = AppTypography,
-            shapes = DollarFactorShapes,
+            shapes = shapes,
             content = content
         )
     }

@@ -21,10 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -57,12 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppThemeMode
 import com.example.data.model.DraftInvoiceItem
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.InvoiceWithItems
@@ -71,34 +71,17 @@ import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.ui.ComputedDraftTotals
 import com.example.ui.InvoiceDraftState
+import com.example.ui.components.AnimatedPriceText
 import com.example.ui.components.EmptyInvoiceArtwork
 import com.example.ui.components.OledCard
 import com.example.ui.components.OledOutlinedButton
 import com.example.ui.components.QuantityStepper
 import com.example.ui.components.SegmentedPillSelector
-import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.SkeuoSwitch
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoHorizontalGroove
-import com.example.ui.components.skeuoRaisedSurface
 import com.example.ui.components.skeuoRecessedWell
-import com.example.ui.theme.CarbonSurface
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.DockBottom
-import com.example.ui.theme.DockTop
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.OledBlack
-import com.example.ui.theme.OnYellowText
-import com.example.ui.theme.SignalYellow
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.YellowBevelBottom
-import com.example.ui.theme.YellowBevelTop
-import com.example.ui.theme.YellowRimSpecular
-import com.example.ui.theme.YellowTintContainer
+import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
 
 @Composable
@@ -121,6 +104,7 @@ fun InvoicesScreen(
     onDeleteHistoryInvoice: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = AppTheme.palette
     val useFa = template.usePersianDigits
     val haptic = LocalHapticFeedback.current
     var subTab by remember { mutableIntStateOf(0) } // 0 = builder, 1 = history
@@ -132,7 +116,7 @@ fun InvoicesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(OledBlack)
+            .background(Color.Transparent)
     ) {
         // Header + segmented switch
         Column(
@@ -148,12 +132,12 @@ fun InvoicesScreen(
                 Text(
                     text = "فاکتور ساز",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary,
+                    color = p.textPrimary,
                     fontWeight = FontWeight.ExtraBold
                 )
                 if (subTab == 0 && draft.items.isNotEmpty()) {
                     TextButton(onClick = onClearDraft) {
-                        Text("پاک کردن", color = DangerRed, style = MaterialTheme.typography.labelMedium)
+                        Text("پاک کردن", color = p.danger, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -187,12 +171,13 @@ fun InvoicesScreen(
                                 Text(
                                     text = "اندازه قالب خروجی",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary
+                                    color = p.textPrimary
                                 )
                                 Text(
                                     text = "نرخ: ${Formatters.formatToman(rateState.activeRateToman, useFa)} تومان",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SignalYellow
+                                    color = p.primary,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -202,24 +187,17 @@ fun InvoicesScreen(
                             ) {
                                 PaperSize.entries.forEach { size ->
                                     val isSelected = draft.paperSize == size
+                                    val boxShape = remember(p.wellRadius) { RoundedCornerShape(p.wellRadius) }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .let {
-                                                if (isSelected) {
-                                                    it.skeuoRaisedSurface(
-                                                        cornerRadius = 14.dp,
-                                                        topColor = Color(0xFF2B2404),
-                                                        bottomColor = Color(0xFF181502),
-                                                        rimColor = SignalYellow.copy(alpha = 0.65f),
-                                                        elevationDp = 3.dp,
-                                                        bottomLipDp = 2.dp
-                                                    )
-                                                } else {
-                                                    it.skeuoRecessedWell(cornerRadius = 14.dp)
-                                                }
-                                            }
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(boxShape)
+                                            .background(if (isSelected) p.accentContainer else p.well)
+                                            .border(
+                                                1.dp,
+                                                if (isSelected) p.primary.copy(alpha = 0.72f) else p.border,
+                                                boxShape
+                                            )
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onUpdateDraftMeta { it.copy(paperSize = size) }
@@ -236,18 +214,17 @@ fun InvoicesScreen(
                                                 modifier = Modifier
                                                     .width(if (size == PaperSize.A4) 22.dp else 16.dp)
                                                     .height(if (size == PaperSize.A4) 30.dp else 22.dp)
-                                                    .clip(RoundedCornerShape(3.dp))
-                                                    .background(
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .let {
                                                         if (isSelected) {
-                                                            Brush.verticalGradient(listOf(YellowBevelTop, YellowBevelBottom))
-                                                        } else {
-                                                            Brush.verticalGradient(listOf(Color(0xFF22222A), Color(0xFF141419)))
-                                                        }
-                                                    )
+                                                            if (p.mode == AppThemeMode.BINANCE) it.background(p.primary)
+                                                            else it.background(p.primaryBrush)
+                                                        } else it.background(p.surfaceElevated)
+                                                    }
                                                     .border(
                                                         1.dp,
-                                                        if (isSelected) YellowRimSpecular.copy(alpha = 0.6f) else TextTertiary,
-                                                        RoundedCornerShape(3.dp)
+                                                        if (isSelected) Color.White.copy(alpha = 0.35f) else p.textTertiary,
+                                                        RoundedCornerShape(4.dp)
                                                     )
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
@@ -255,13 +232,13 @@ fun InvoicesScreen(
                                                 Text(
                                                     text = "برگه ${size.label}",
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    color = if (isSelected) SignalYellow else TextPrimary,
+                                                    color = if (isSelected) p.primary else p.textPrimary,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
                                                     text = "${size.widthMm}×${size.heightMm}mm",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = TextSecondary
+                                                    color = p.textSecondary
                                                 )
                                             }
                                         }
@@ -284,20 +261,20 @@ fun InvoicesScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
                                     contentDescription = null,
-                                    tint = SignalYellow,
+                                    tint = p.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "مشخصات مشتری (اختیاری)",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary,
+                                    color = p.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Icon(
                                     imageVector = if (customerExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
-                                    tint = TextSecondary
+                                    tint = p.textSecondary
                                 )
                             }
                             AnimatedVisibility(visible = customerExpanded) {
@@ -310,7 +287,7 @@ fun InvoicesScreen(
                                         onValueChange = { v -> onUpdateDraftMeta { it.copy(customerName = v) } },
                                         label = { Text("نام مشتری یا شرکت") },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -326,7 +303,7 @@ fun InvoicesScreen(
                                             label = { Text("شماره تماس") },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(p.wellRadius),
                                             colors = oledTextFieldColors(),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -335,7 +312,7 @@ fun InvoicesScreen(
                                             onValueChange = { v -> onUpdateDraftMeta { it.copy(customerAddress = v) } },
                                             label = { Text("آدرس") },
                                             singleLine = true,
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(p.wellRadius),
                                             colors = oledTextFieldColors(),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -367,12 +344,12 @@ fun InvoicesScreen(
                                     Icon(
                                         Icons.Rounded.PostAdd,
                                         contentDescription = null,
-                                        tint = SignalYellow,
+                                        tint = p.textPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 },
-                                borderColor = SignalYellow.copy(alpha = 0.4f),
-                                contentColor = SignalYellow,
+                                borderColor = p.border,
+                                contentColor = p.textPrimary,
                                 modifier = Modifier.weight(0.9f),
                                 testTag = "add_custom_item_button"
                             )
@@ -394,6 +371,7 @@ fun InvoicesScreen(
                                 unitToman = computedItem.tomanUnitPrice,
                                 lineTotalToman = computedItem.lineTotalToman,
                                 useFa = useFa,
+                                modifier = Modifier.animateItem(),
                                 onDecrement = { onUpdateItemQty(draftItem.localId, draftItem.quantity - 1) },
                                 onIncrement = { onUpdateItemQty(draftItem.localId, draftItem.quantity + 1) },
                                 onRemove = { onRemoveItem(draftItem.localId) }
@@ -402,13 +380,13 @@ fun InvoicesScreen(
 
                         // Discount & Tax & Notes card
                         item {
-                            var discPctText by remember(draft.discountPercent) {
+                            var discPctText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (draft.discountPercent > 0) draft.discountPercent.toString().removeSuffix(".0") else "")
                             }
-                            var discFixedText by remember(draft.discountFixedToman) {
+                            var discFixedText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (draft.discountFixedToman > 0) draft.discountFixedToman.toString() else "")
                             }
-                            var taxText by remember(totals.effectiveTaxPercent) {
+                            var taxText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (totals.effectiveTaxPercent > 0) totals.effectiveTaxPercent.toString().removeSuffix(".0") else "")
                             }
 
@@ -416,7 +394,7 @@ fun InvoicesScreen(
                                 Text(
                                     text = "تخفیف، مالیات و یادداشت",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary
+                                    color = p.textPrimary
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -425,10 +403,10 @@ fun InvoicesScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .skeuoRecessedWell(
-                                            cornerRadius = 12.dp,
-                                            bottomRimColor = if (draft.noLossDiscount) SignalYellow.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f)
+                                            cornerRadius = p.wellRadius,
+                                            bottomRimColor = if (draft.noLossDiscount) p.primary.copy(alpha = 0.45f) else p.border
                                         )
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(p.wellRadius))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onUpdateDraftMeta { it.copy(noLossDiscount = !it.noLossDiscount) }
@@ -441,20 +419,20 @@ fun InvoicesScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.LocalOffer,
                                         contentDescription = null,
-                                        tint = if (draft.noLossDiscount) SignalYellow else TextSecondary,
+                                        tint = if (draft.noLossDiscount) p.primary else p.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "تخفیف بدون ضرر (رند به ۵۰)",
+                                            text = "تخفیف بدون ضرر (رند به ۵۰,۰۰۰ تومان)",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (draft.noLossDiscount) SignalYellow else TextPrimary,
+                                            color = if (draft.noLossDiscount) p.primary else p.textPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "رند کردن قیمت‌ها به بالا تا مبنای ۵۰ و ثبت مابه‌التفاوت به‌عنوان تخفیف",
+                                            text = "رند کردن قیمت‌ها به بالا تا ۵۰ هزار تومان و گرد کردن مانده پس از تخفیف به نفع مشتری",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
+                                            color = p.textSecondary
                                         )
                                     }
                                     SkeuoSwitch(
@@ -469,8 +447,8 @@ fun InvoicesScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(YellowTintContainer)
-                                            .border(1.dp, SignalYellow.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                                            .background(p.accentContainer)
+                                            .border(1.dp, p.primary.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
                                             .padding(horizontal = 10.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -478,7 +456,7 @@ fun InvoicesScreen(
                                         Text(
                                             text = "مبلغ رند شده (تخفیف): ${Formatters.formatToman(totals.noLossMarkupToman, useFa, withUnit = true)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = SignalYellow,
+                                            color = p.primary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -489,7 +467,7 @@ fun InvoicesScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(DangerRed)
+                                                .background(p.danger)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -510,7 +488,7 @@ fun InvoicesScreen(
                                         label = { Text(if (draft.noLossDiscount) "تخفیف اضافه ٪" else "تخفیف ٪") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -524,7 +502,7 @@ fun InvoicesScreen(
                                         label = { Text("تخفیف ثابت") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier.weight(1.3f)
                                     )
@@ -543,7 +521,7 @@ fun InvoicesScreen(
                                         label = { Text("مالیات ٪") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -554,13 +532,13 @@ fun InvoicesScreen(
                                     onValueChange = { v -> onUpdateDraftMeta { it.copy(notes = v) } },
                                     label = { Text("توضیحات اختصاصی این فاکتور (اختیاری)") },
                                     maxLines = 2,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(p.wellRadius),
                                     colors = oledTextFieldColors(),
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
-                                HorizontalDivider(color = HairlineBorder)
+                                HorizontalDivider(color = p.border)
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 SummaryMiniRow("جمع اقلام", Formatters.formatToman(totals.subtotalToman, useFa, withUnit = true))
@@ -575,7 +553,7 @@ fun InvoicesScreen(
                                         Text(
                                             text = if (draft.noLossDiscount && totals.noLossMarkupToman > 0) "تخفیف کل (با بدون ضرر)" else "تخفیف",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = TextSecondary
+                                            color = p.textSecondary
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -588,13 +566,13 @@ fun InvoicesScreen(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(5.dp))
-                                                    .background(DangerRed)
+                                                    .background(p.danger)
                                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                             Text(
                                                 text = "-${Formatters.formatToman(totals.discountAmountToman, useFa, withUnit = true)}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = SignalYellow,
+                                                color = p.positive,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -608,25 +586,25 @@ fun InvoicesScreen(
                     }
                 }
 
-                // Docked hardware summary bar
+                // Docked summary bar
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(DockTop, DockBottom)))
+                        .background(p.dockBackground)
                         .skeuoHorizontalGroove()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .skeuoRecessedWell(cornerRadius = 12.dp)
+                                .skeuoRecessedWell(cornerRadius = p.wellRadius)
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             if (totals.discountAmountToman > 0L) {
@@ -637,7 +615,7 @@ fun InvoicesScreen(
                                     Text(
                                         text = Formatters.formatToman(totals.subtotalToman, useFa),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
+                                        color = p.textSecondary,
                                         textDecoration = TextDecoration.LineThrough,
                                         maxLines = 1
                                     )
@@ -648,7 +626,7 @@ fun InvoicesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(DangerRed)
+                                            .background(p.danger)
                                             .padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
@@ -656,16 +634,15 @@ fun InvoicesScreen(
                                 Text(
                                     text = "قابل پرداخت (${draft.paperSize.label})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = p.textSecondary
                                 )
                             }
-                            Text(
+                            AnimatedPriceText(
                                 text = Formatters.formatToman(totals.totalToman, useFa, withUnit = true),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SignalYellow,
+                                color = p.primary,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                         YellowPrimaryButton(
@@ -701,7 +678,10 @@ fun InvoicesScreen(
                 ) {
                     items(invoices, key = { it.invoice.id }) { record ->
                         val inv = record.invoice
-                        OledCard(contentPadding = PaddingValues(14.dp)) {
+                        OledCard(
+                            modifier = Modifier.animateItem(),
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -711,14 +691,14 @@ fun InvoicesScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(YellowTintContainer),
+                                        .clip(RoundedCornerShape(p.wellRadius))
+                                        .background(p.accentContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Description,
                                         contentDescription = null,
-                                        tint = SignalYellow
+                                        tint = p.primary
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -730,7 +710,7 @@ fun InvoicesScreen(
                                         Text(
                                             text = inv.customerName.ifBlank { "مشتری گرامی" },
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = TextPrimary,
+                                            color = p.textPrimary,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -739,11 +719,11 @@ fun InvoicesScreen(
                                         Text(
                                             text = inv.paperSize,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = OnYellowText,
+                                            color = p.onPrimary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(SignalYellow)
+                                                .background(p.primary)
                                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
@@ -751,25 +731,25 @@ fun InvoicesScreen(
                                     Text(
                                         text = "${Formatters.formatDigits(inv.invoiceNumber, useFa)}  •  ${Formatters.formatDigits(inv.jalaliDate, useFa)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
+                                        color = p.textSecondary
                                     )
                                     Text(
                                         text = "نرخ دلار: ${Formatters.formatToman(inv.usdRateToman, useFa)} (${inv.rateSource})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextTertiary
+                                        color = p.textTertiary
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = Formatters.formatToman(inv.totalToman, useFa),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = SignalYellow,
+                                        color = p.primary,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
                                         text = "تومان",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
+                                        color = p.textSecondary
                                     )
                                 }
                             }
@@ -779,15 +759,15 @@ fun InvoicesScreen(
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 TextButton(onClick = { onOpenHistoryInvoice(record) }) {
-                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = SignalYellow, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = p.primary, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("مشاهده PDF", color = SignalYellow, style = MaterialTheme.typography.labelMedium)
+                                    Text("مشاهده PDF", color = p.primary, style = MaterialTheme.typography.labelMedium)
                                 }
                                 IconButton(onClick = { onDuplicateHistoryInvoice(record) }) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "کپی به فاکتور جدید", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "کپی به فاکتور جدید", tint = p.textSecondary, modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { deleteTarget = record }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف فاکتور", tint = DangerRed, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف فاکتور", tint = p.danger, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -803,9 +783,7 @@ fun InvoicesScreen(
             activeRateToman = rateState.activeRateToman,
             template = template,
             onDismiss = { showServicePicker = false },
-            onPick = { service ->
-                onAddServiceToDraft(service)
-            }
+            onPick = { service -> onAddServiceToDraft(service) }
         )
     }
 
@@ -824,20 +802,20 @@ fun InvoicesScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = GraphiteSurface,
-            title = { Text("حذف فاکتور", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("فاکتور شماره ${target.invoice.invoiceNumber} حذف شود؟", color = TextSecondary) },
+            containerColor = p.surfaceSolid,
+            title = { Text("حذف فاکتور", color = p.textPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("فاکتور شماره ${target.invoice.invoiceNumber} حذف شود؟", color = p.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteHistoryInvoice(target.invoice.id)
                     deleteTarget = null
                 }) {
-                    Text("حذف", color = DangerRed, fontWeight = FontWeight.Bold)
+                    Text("حذف", color = p.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) {
-                    Text("انصراف", color = TextPrimary)
+                    Text("انصراف", color = p.textPrimary)
                 }
             }
         )
@@ -850,11 +828,16 @@ private fun DraftItemRow(
     unitToman: Long,
     lineTotalToman: Long,
     useFa: Boolean,
+    modifier: Modifier = Modifier,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
     onRemove: () -> Unit
 ) {
-    OledCard(contentPadding = PaddingValues(12.dp), backgroundColor = CarbonSurface) {
+    val p = AppTheme.palette
+    OledCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top
@@ -863,7 +846,7 @@ private fun DraftItemRow(
                 Text(
                     text = draftItem.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = p.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Row(
@@ -874,14 +857,14 @@ private fun DraftItemRow(
                         Text(
                             text = Formatters.formatUsd(draftItem.usdUnitPrice, useFa),
                             style = MaterialTheme.typography.labelSmall,
-                            color = SignalYellow,
+                            color = p.gold,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
                         text = "فی: ${Formatters.formatToman(unitToman, useFa)} تومان",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = p.textSecondary
                     )
                 }
             }
@@ -889,7 +872,7 @@ private fun DraftItemRow(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "حذف آیتم",
-                    tint = DangerRed,
+                    tint = p.danger,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -910,13 +893,13 @@ private fun DraftItemRow(
                 Text(
                     text = Formatters.formatToman(lineTotalToman, useFa, withUnit = true),
                     style = MaterialTheme.typography.titleSmall,
-                    color = SignalYellow,
+                    color = p.primary,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text = "واحد: ${draftItem.unit}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextTertiary
+                    color = p.textTertiary
                 )
             }
         }
@@ -927,15 +910,16 @@ private fun DraftItemRow(
 private fun SummaryMiniRow(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = TextPrimary
+    valueColor: Color = AppTheme.palette.textPrimary
 ) {
+    val p = AppTheme.palette
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         Text(text = value, style = MaterialTheme.typography.bodySmall, color = valueColor, fontWeight = FontWeight.Bold)
     }
 }
@@ -949,12 +933,13 @@ private fun ServicePickerBottomSheet(
     onDismiss: () -> Unit,
     onPick: (ServiceEntity) -> Unit
 ) {
+    val p = AppTheme.palette
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = GraphiteSurface,
-        contentColor = TextPrimary
+        containerColor = p.surfaceSolid,
+        contentColor = p.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -972,7 +957,7 @@ private fun ServicePickerBottomSheet(
                 Text(
                     text = "خدمتی ثبت نشده است. از تب خدمات اضافه کنید.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = p.textSecondary,
                     modifier = Modifier.padding(16.dp)
                 )
             } else {
@@ -984,9 +969,9 @@ private fun ServicePickerBottomSheet(
                         val toman = Formatters.convertUsdToToman(service.usdPrice, activeRateToman, template.roundingMode)
                         Surface(
                             onClick = { onPick(service) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = CarbonSurface,
-                            border = BorderStroke(1.dp, HairlineBorder),
+                            shape = RoundedCornerShape(p.cardRadius),
+                            color = p.well,
+                            border = BorderStroke(1.dp, p.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -994,14 +979,14 @@ private fun ServicePickerBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(service.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    Text(service.name, style = MaterialTheme.typography.titleSmall, color = p.textPrimary)
                                     Text(
                                         "${Formatters.formatUsd(service.usdPrice, template.usePersianDigits)}  •  ${Formatters.formatToman(toman, template.usePersianDigits, true)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = SignalYellow
+                                        color = p.primary
                                     )
                                 }
-                                Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = SignalYellow)
+                                Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = p.primary)
                             }
                         }
                     }
@@ -1021,6 +1006,7 @@ private fun CustomItemBottomSheet(
     onDismiss: () -> Unit,
     onAdd: (String, String, String, Double, Long?, Int) -> Unit
 ) {
+    val p = AppTheme.palette
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
@@ -1035,8 +1021,8 @@ private fun CustomItemBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = GraphiteSurface,
-        contentColor = TextPrimary
+        containerColor = p.surfaceSolid,
+        contentColor = p.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -1051,7 +1037,7 @@ private fun CustomItemBottomSheet(
                 onValueChange = { title = it },
                 label = { Text("عنوان خدمت / کالا") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1068,7 +1054,7 @@ private fun CustomItemBottomSheet(
                     label = { Text(if (mode == 0) "فی دلاری" else "فی تومانی") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = if (mode == 0) KeyboardType.Decimal else KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier.weight(1.4f)
                 )
@@ -1078,7 +1064,7 @@ private fun CustomItemBottomSheet(
                     label = { Text("تعداد") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier.weight(0.6f)
                 )
@@ -1088,7 +1074,7 @@ private fun CustomItemBottomSheet(
                 Text(
                     "معادل تومانی هر واحد: ${Formatters.formatToman(t, template.usePersianDigits, true)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = SignalYellow
+                    color = p.primary
                 )
             }
             OutlinedTextField(
@@ -1096,7 +1082,7 @@ private fun CustomItemBottomSheet(
                 onValueChange = { unit = it },
                 label = { Text("واحد (عدد، ساعت، پروژه...)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1105,7 +1091,7 @@ private fun CustomItemBottomSheet(
                 onValueChange = { desc = it },
                 label = { Text("توضیحات (اختیاری)") },
                 maxLines = 2,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )

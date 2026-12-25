@@ -1,8 +1,9 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,8 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
@@ -65,21 +66,8 @@ import com.example.ui.components.EmptyInvoiceArtwork
 import com.example.ui.components.OledCard
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
-import com.example.ui.components.skeuoRaisedSurface
 import com.example.ui.components.skeuoRecessedWell
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.OledBlack
-import com.example.ui.theme.OnYellowText
-import com.example.ui.theme.RimHighlight
-import com.example.ui.theme.SignalYellow
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.YellowBevelBottom
-import com.example.ui.theme.YellowBevelTop
-import com.example.ui.theme.YellowEdgeLip
-import com.example.ui.theme.YellowRimSpecular
+import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
 
 @Composable
@@ -92,6 +80,7 @@ fun ServicesScreen(
     onAddServiceToCart: (ServiceEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = AppTheme.palette
     val useFa = template.usePersianDigits
     val haptic = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
@@ -116,29 +105,27 @@ fun ServicesScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = OledBlack,
+        containerColor = Color.Transparent,
         floatingActionButton = {
-            // 3D Physical Matte Yellow Floating Key
             val fabInteraction = remember { MutableInteractionSource() }
             val fabPressed by fabInteraction.collectIsPressedAsState()
-            val fabOffset by animateDpAsState(
-                targetValue = if (fabPressed) 2.5.dp else 0.dp,
-                animationSpec = spring(stiffness = 900f),
-                label = "fab_press"
+            val fabScale by animateFloatAsState(
+                targetValue = if (fabPressed) 0.93f else 1f,
+                animationSpec = spring(stiffness = 650f, dampingRatio = 0.62f),
+                label = "fab_scale"
             )
+            val fabShape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius + 4.dp) }
             Box(
                 modifier = Modifier
-                    .offset(y = fabOffset)
-                    .skeuoRaisedSurface(
-                        cornerRadius = 16.dp,
-                        topColor = if (fabPressed) YellowBevelBottom else YellowBevelTop,
-                        bottomColor = YellowBevelBottom,
-                        rimColor = YellowRimSpecular.copy(alpha = 0.72f),
-                        sideBorderColor = YellowEdgeLip,
-                        elevationDp = if (fabPressed) 2.dp else 6.dp,
-                        bottomLipDp = if (fabPressed) 1.dp else 3.dp
-                    )
-                    .clip(RoundedCornerShape(16.dp))
+                    .graphicsLayer {
+                        scaleX = fabScale
+                        scaleY = fabScale
+                    }
+                    .clip(fabShape)
+                    .let {
+                        if (p.mode == AppThemeMode.BINANCE) it.background(p.primary, fabShape)
+                        else it.background(p.primaryBrush, fabShape)
+                    }
                     .clickable(
                         interactionSource = fabInteraction,
                         indication = null
@@ -157,12 +144,12 @@ fun ServicesScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "افزودن خدمت جدید",
-                        tint = OnYellowText
+                        tint = p.onPrimary
                     )
                     Text(
                         text = "خدمت جدید",
                         style = MaterialTheme.typography.labelLarge,
-                        color = OnYellowText,
+                        color = p.onPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -186,16 +173,15 @@ fun ServicesScreen(
                 ) {
                     Text(
                         text = "مدیریت خدمات دلاری",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 4f)
-                        ),
-                        color = TextPrimary,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "دلار: ${Formatters.formatToman(rateState.activeRateToman, useFa)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SignalYellow,
+                        color = p.primary,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .skeuoRecessedWell(cornerRadius = 8.dp)
                             .padding(horizontal = 9.dp, vertical = 5.dp)
@@ -207,12 +193,12 @@ fun ServicesScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("جستجوی خدمت یا دسته‌بندی...", color = TextTertiary) },
+                    placeholder = { Text("جستجوی خدمت یا دسته‌بندی...", color = p.textTertiary) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = SignalYellow
+                            tint = p.primary
                         )
                     },
                     trailingIcon = {
@@ -221,13 +207,13 @@ fun ServicesScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "پاک کردن جستجو",
-                                    tint = TextSecondary
+                                    tint = p.textSecondary
                                 )
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -239,34 +225,33 @@ fun ServicesScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(categories) { cat ->
                             val isSelected = selectedCategory == cat
+                            val chipShape = remember(p.wellRadius) { RoundedCornerShape(p.wellRadius) }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(chipShape)
                                     .let {
                                         if (isSelected) {
-                                            it.skeuoRaisedSurface(
-                                                cornerRadius = 11.dp,
-                                                topColor = YellowBevelTop,
-                                                bottomColor = YellowBevelBottom,
-                                                rimColor = YellowRimSpecular.copy(alpha = 0.7f),
-                                                elevationDp = 2.dp,
-                                                bottomLipDp = 1.5.dp
-                                            )
+                                            if (p.mode == AppThemeMode.BINANCE) it.background(p.primary, chipShape)
+                                            else it.background(p.primaryBrush, chipShape)
                                         } else {
-                                            it.skeuoRecessedWell(cornerRadius = 11.dp)
+                                            it
+                                                .background(p.surface, chipShape)
+                                                .border(1.dp, p.border, chipShape)
                                         }
                                     }
-                                    .clip(RoundedCornerShape(11.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedCategory = cat
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 14.dp, vertical = 9.dp)
                             ) {
                                 Text(
                                     text = cat,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (isSelected) OnYellowText else TextSecondary,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
+                                    color = if (isSelected) p.onPrimary else p.textSecondary,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -301,16 +286,17 @@ fun ServicesScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.id }) { service ->
-                        val toman = Formatters.convertUsdToToman(
-                            usd = service.usdPrice,
-                            usdRateToman = rateState.activeRateToman,
-                            rounding = template.roundingMode
-                        )
+                        val toman = remember(service.usdPrice, rateState.activeRateToman, template.roundingMode) {
+                            Formatters.convertUsdToToman(
+                                usd = service.usdPrice,
+                                usdRateToman = rateState.activeRateToman,
+                                rounding = template.roundingMode
+                            )
+                        }
                         OledCard(
-                            cornerRadius = 14.dp,
-                            elevationDp = 3.dp,
-                            bottomLipDp = 1.5.dp,
-                            contentPadding = PaddingValues(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                            modifier = Modifier.animateItem(),
+                            cornerRadius = p.cardRadius,
+                            contentPadding = PaddingValues(start = 12.dp, end = 2.dp, top = 5.dp, bottom = 5.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -321,32 +307,24 @@ fun ServicesScreen(
                                         .weight(1f)
                                         .padding(vertical = 4.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
+                                    Text(
+                                        text = service.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = p.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (service.description.isNotBlank()) {
                                         Text(
-                                            text = service.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = TextPrimary,
-                                            fontWeight = FontWeight.Bold,
+                                            text = service.description,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = p.textTertiary,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        if (service.category.isNotBlank()) {
-                                            Text(
-                                                text = service.category,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextTertiary,
-                                                maxLines = 1,
-                                                modifier = Modifier
-                                                    .skeuoRecessedWell(cornerRadius = 5.dp)
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            )
-                                        }
                                     }
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -354,23 +332,17 @@ fun ServicesScreen(
                                         Text(
                                             text = Formatters.formatUsd(service.usdPrice, useFa),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = OnYellowText,
+                                            color = p.onPrimary,
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier
-                                                .skeuoRaisedSurface(
-                                                    cornerRadius = 5.dp,
-                                                    topColor = YellowBevelTop,
-                                                    bottomColor = YellowBevelBottom,
-                                                    rimColor = YellowRimSpecular.copy(alpha = 0.6f),
-                                                    elevationDp = 1.dp,
-                                                    bottomLipDp = 1.dp
-                                                )
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(p.primary)
                                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                         Text(
                                             text = "${Formatters.formatToman(toman, useFa)} ت / ${service.unit}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = SignalYellow,
+                                            color = p.positive,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -388,7 +360,7 @@ fun ServicesScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = "افزودن به فاکتور",
-                                        tint = OnYellowText,
+                                        tint = p.onPrimary,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -405,7 +377,7 @@ fun ServicesScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = "ویرایش خدمت",
-                                        tint = TextSecondary,
+                                        tint = p.textSecondary,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -419,7 +391,7 @@ fun ServicesScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "حذف خدمت",
-                                        tint = DangerRed,
+                                        tint = p.danger,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -447,12 +419,12 @@ fun ServicesScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            containerColor = GraphiteSurface,
-            title = { Text("حذف خدمت", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            containerColor = p.surfaceSolid,
+            title = { Text("حذف خدمت", color = p.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "آیا مطمئن هستید که می‌خواهید «${target.name}» را حذف کنید؟",
-                    color = TextSecondary
+                    color = p.textSecondary
                 )
             },
             confirmButton = {
@@ -461,12 +433,12 @@ fun ServicesScreen(
                     onDeleteService(target)
                     pendingDelete = null
                 }) {
-                    Text("حذف", color = DangerRed, fontWeight = FontWeight.Bold)
+                    Text("حذف", color = p.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text("انصراف", color = TextPrimary)
+                    Text("انصراف", color = p.textPrimary)
                 }
             }
         )
@@ -482,6 +454,7 @@ private fun ServiceEditorBottomSheet(
     onDismiss: () -> Unit,
     onSave: (ServiceEntity) -> Unit
 ) {
+    val p = AppTheme.palette
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
@@ -493,19 +466,19 @@ private fun ServiceEditorBottomSheet(
         )
     }
     var unit by remember { mutableStateOf(initial?.unit ?: "پروژه") }
-    var category by remember { mutableStateOf(initial?.category ?: "طراحی") }
+    var category by remember { mutableStateOf(initial?.category ?: "کامپیوتر و نرم‌افزار") }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
 
     val usdVal = Formatters.parseDouble(usdText) ?: 0.0
     val previewToman = Formatters.convertUsdToToman(usdVal, activeRateToman, template.roundingMode)
-    val unitPresets = listOf("پروژه", "ساعت", "صفحه", "عدد", "ماه")
-    val categoryPresets = listOf("طراحی", "فنی", "مشاوره", "پشتیبانی", "عمومی")
+    val unitPresets = listOf("پروژه", "ساعت", "دستگاه", "عدد", "متر", "ترک", "تابلو", "مورد")
+    val categoryPresets = listOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی", "عمومی")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = GraphiteSurface,
-        contentColor = TextPrimary
+        containerColor = p.surfaceSolid,
+        contentColor = p.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -525,7 +498,7 @@ private fun ServiceEditorBottomSheet(
                 onValueChange = { name = it },
                 label = { Text("نام خدمت") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -541,10 +514,10 @@ private fun ServiceEditorBottomSheet(
                     value = usdText,
                     onValueChange = { usdText = Formatters.sanitizeNumberInput(it, allowDecimal = true) },
                     label = { Text("قیمت دلاری") },
-                    prefix = { Text("$", color = SignalYellow, fontWeight = FontWeight.Bold) },
+                    prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier
                         .weight(0.55f)
@@ -555,7 +528,7 @@ private fun ServiceEditorBottomSheet(
                     onValueChange = { unit = it },
                     label = { Text("واحد") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier.weight(0.45f)
                 )
@@ -565,10 +538,8 @@ private fun ServiceEditorBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .skeuoRecessedWell(
-                        cornerRadius = 12.dp,
-                        topColor = Color(0xFF0A0901),
-                        bottomColor = Color(0xFF171403),
-                        focusedRingColor = SignalYellow.copy(alpha = 0.4f)
+                        cornerRadius = p.wellRadius,
+                        focusedRingColor = p.primary.copy(alpha = 0.45f)
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -580,12 +551,12 @@ private fun ServiceEditorBottomSheet(
                     Text(
                         text = "قیمت فعلی به تومان:",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                        color = p.textSecondary
                     )
                     Text(
                         text = Formatters.formatToman(previewToman, template.usePersianDigits, withUnit = true),
                         style = MaterialTheme.typography.titleMedium,
-                        color = SignalYellow,
+                        color = p.primary,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -596,31 +567,22 @@ private fun ServiceEditorBottomSheet(
                     val selected = unit == preset
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
                             .let {
-                                if (selected) {
-                                    it.skeuoRaisedSurface(
-                                        cornerRadius = 8.dp,
-                                        topColor = YellowBevelTop,
-                                        bottomColor = YellowBevelBottom,
-                                        rimColor = YellowRimSpecular.copy(alpha = 0.6f),
-                                        elevationDp = 1.dp,
-                                        bottomLipDp = 1.dp
-                                    )
-                                } else {
-                                    it.skeuoRecessedWell(cornerRadius = 8.dp)
-                                }
+                                if (selected) it.background(p.primary, RoundedCornerShape(10.dp))
+                                else it.skeuoRecessedWell(cornerRadius = 10.dp)
                             }
-                            .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 unit = preset
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = preset,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) OnYellowText else TextSecondary,
+                            color = if (selected) p.onPrimary else p.textSecondary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -632,7 +594,7 @@ private fun ServiceEditorBottomSheet(
                 onValueChange = { category = it },
                 label = { Text("دسته‌بندی") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -642,31 +604,23 @@ private fun ServiceEditorBottomSheet(
                     val selected = category == preset
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
                             .let {
-                                if (selected) {
-                                    it.skeuoRaisedSurface(
-                                        cornerRadius = 8.dp,
-                                        topColor = Color(0xFF2D2605),
-                                        bottomColor = Color(0xFF1A1602),
-                                        rimColor = SignalYellow.copy(alpha = 0.55f),
-                                        elevationDp = 1.dp,
-                                        bottomLipDp = 1.dp
-                                    )
-                                } else {
-                                    it.skeuoRecessedWell(cornerRadius = 8.dp)
-                                }
+                                if (selected) it.background(p.primary, RoundedCornerShape(10.dp))
+                                else it.skeuoRecessedWell(cornerRadius = 10.dp)
                             }
-                            .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 category = preset
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = preset,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) SignalYellow else TextSecondary
+                            color = if (selected) p.onPrimary else p.textSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -677,7 +631,7 @@ private fun ServiceEditorBottomSheet(
                 onValueChange = { description = it },
                 label = { Text("توضیحات کوتاه (اختیاری)") },
                 maxLines = 2,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
