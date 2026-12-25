@@ -174,11 +174,11 @@ fun ServicesScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "افزودن خدمت جدید",
+                        contentDescription = "افزودن آیتم جدید",
                         tint = p.onPrimary
                     )
                     Text(
-                        text = "خدمت جدید",
+                        text = "آیتم جدید",
                         style = MaterialTheme.typography.labelLarge,
                         color = p.onPrimary,
                         fontWeight = FontWeight.ExtraBold
@@ -248,7 +248,7 @@ fun ServicesScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "مدیریت خدمات",
+                    text = "مدیریت آیتم‌ها",
                     style = MaterialTheme.typography.headlineMedium,
                     color = p.textPrimary,
                     fontWeight = FontWeight.ExtraBold
@@ -259,7 +259,7 @@ fun ServicesScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("جستجوی خدمت یا دسته‌بندی...", color = p.textTertiary) },
+                    placeholder = { Text("جستجوی آیتم یا دسته‌بندی...", color = p.textTertiary) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -327,16 +327,16 @@ fun ServicesScreen(
 
             if (filtered.isEmpty()) {
                 EmptyInvoiceArtwork(
-                    title = if (services.isEmpty()) "لیست خدمات خالی است" else "موردی پیدا نشد",
+                    title = if (services.isEmpty()) "لیست آیتم‌ها خالی است" else "موردی پیدا نشد",
                     subtitle = if (services.isEmpty()) {
-                        "خدمات خود را با قیمت دلاری تعریف کنید تا با نرخ روز دلار به تومان تبدیل شوند."
+                        "آیتم‌های خود را با قیمت دلاری تعریف کنید تا با نرخ روز دلار به تومان تبدیل شوند."
                     } else {
                         "عبارت جستجو یا فیلتر دسته‌بندی را تغییر دهید."
                     },
                     actionButton = if (services.isEmpty()) {
                         {
                             YellowPrimaryButton(
-                                text = "افزودن اولین خدمت",
+                                text = "افزودن اولین آیتم",
                                 onClick = {
                                     editingService = null
                                     showEditor = true
@@ -429,28 +429,28 @@ fun ServicesScreen(
                                         editingService = service
                                         showEditor = true
                                     },
-                                    contentDescription = "ویرایش خدمت",
+                                    contentDescription = "ویرایش آیتم",
                                     isPrimaryYellow = false,
                                     sizeDp = 28.dp,
                                     testTag = "edit_service_${service.id}"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "ویرایش خدمت",
+                                        contentDescription = "ویرایش آیتم",
                                         tint = p.textSecondary,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
                                 SkeuoSquareActionKey(
                                     onClick = { pendingDelete = service },
-                                    contentDescription = "حذف خدمت",
+                                    contentDescription = "حذف آیتم",
                                     isPrimaryYellow = false,
                                     sizeDp = 28.dp,
                                     testTag = "delete_service_${service.id}"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "حذف خدمت",
+                                        contentDescription = "حذف آیتم",
                                         tint = p.danger,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -483,10 +483,8 @@ fun ServicesScreen(
 
     if (showEditor) {
         val allCategories = remember(services, customCategories) {
-            (listOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی") +
-                customCategories +
-                services.map { it.category }.filter { it.isNotBlank() } +
-                listOf("عمومی")).distinct()
+            (customCategories +
+                services.map { it.category }.filter { it.isNotBlank() }).distinct()
         }
         ServiceEditorBottomSheet(
             initial = editingService,
@@ -510,7 +508,7 @@ fun ServicesScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = p.surfaceSolid,
-            title = { Text("حذف خدمت", color = p.textPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("حذف آیتم", color = p.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "آیا مطمئن هستید که می‌خواهید «${target.name}» را حذف کنید؟",
@@ -562,7 +560,7 @@ private fun ServiceEditorBottomSheet(
         )
     }
     var unit by remember { mutableStateOf(initial?.unit ?: "پروژه") }
-    var category by remember { mutableStateOf(initial?.category ?: "کامپیوتر و نرم‌افزار") }
+    var category by remember { mutableStateOf(initial?.category ?: existingCategories.firstOrNull().orEmpty()) }
     var localCustomCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
 
@@ -661,7 +659,7 @@ private fun ServiceEditorBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (initial == null) "افزودن خدمت جدید" else "ویرایش خدمت",
+                    text = if (initial == null) "افزودن آیتم جدید" else "ویرایش آیتم",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -739,7 +737,7 @@ private fun ServiceEditorBottomSheet(
                         }
                     }
                 },
-                label = { Text("نام خدمت (مثلاً نصب ویندوز یا نصب لوستر)") },
+                label = { Text("نام آیتم (مثلاً نصب ویندوز، محصول یا نصب لوستر)") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
@@ -1037,7 +1035,7 @@ private fun ServiceEditorBottomSheet(
             )
 
             YellowPrimaryButton(
-                text = if (initial == null) "ذخیره خدمت" else "ثبت تغییرات",
+                text = if (initial == null) "ذخیره آیتم" else "ثبت تغییرات",
                 enabled = name.isNotBlank() && usdVal > 0.0,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1068,7 +1066,7 @@ private fun ServiceEditorBottomSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "نام جدید برای دسته‌بندی «$oldCat» را وارد کنید (روی همه خدمات این دسته اعمال می‌شود):",
+                        text = "نام جدید برای دسته‌بندی «$oldCat» را وارد کنید (روی همه آیتم‌های این دسته اعمال می‌شود):",
                         color = p.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )

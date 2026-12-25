@@ -688,7 +688,7 @@ object InvoicePdfGenerator {
             val ty = yTop + (tableHeaderH - thPaint.textSize) / 2f - 1f
 
             drawRtlText(c, "ردیف", idxLeft + 2f, ty, colIdxW - 4f, thPaint, Layout.Alignment.ALIGN_CENTER, 1)
-            drawRtlText(c, "شرح خدمت / کالا", titleLeft + 6f, ty, colTitleW - 12f, thPaint, Layout.Alignment.ALIGN_NORMAL, 1)
+            drawRtlText(c, "شرح آیتم", titleLeft + 6f, ty, colTitleW - 12f, thPaint, Layout.Alignment.ALIGN_NORMAL, 1)
             drawRtlText(c, "تعداد", qtyLeft + 2f, ty, colQtyW - 4f, thPaint, Layout.Alignment.ALIGN_CENTER, 1)
             if (template.showUsdPrices) {
                 drawRtlText(c, "دلاری", usdLeft + 2f, ty, colUsdW - 4f, thPaint, Layout.Alignment.ALIGN_CENTER, 1)

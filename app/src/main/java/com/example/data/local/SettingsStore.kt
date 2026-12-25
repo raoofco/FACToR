@@ -40,6 +40,7 @@ class SettingsStore(private val context: Context) {
         val PLUS_SPIN_ANIMATION = booleanPreferencesKey("pref_plus_spin_animation")
         val SWIPE_DISMISS_TOAST = booleanPreferencesKey("pref_swipe_dismiss_toast")
         val CUSTOM_CATEGORIES = stringPreferencesKey("pref_custom_categories_joined")
+        val PUBLIC_CLEAN_V1 = booleanPreferencesKey("pref_public_clean_v1")
 
         val ACTIVE_RATE = longPreferencesKey("active_rate_toman")
         val RATE_SOURCE = stringPreferencesKey("rate_source")
@@ -147,6 +148,22 @@ class SettingsStore(private val context: Context) {
     suspend fun markCatalogV3Seeded() {
         context.dataStore.edit { p ->
             p[Keys.SERVICES_CATALOG_V3_SEEDED] = true
+        }
+    }
+
+    val publicCleanV1Flow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.PUBLIC_CLEAN_V1] ?: false
+    }
+
+    suspend fun markPublicCleanV1Done() {
+        context.dataStore.edit { p ->
+            p[Keys.PUBLIC_CLEAN_V1] = true
+        }
+    }
+
+    suspend fun clearCustomCategories() {
+        context.dataStore.edit { p ->
+            p.remove(Keys.CUSTOM_CATEGORIES)
         }
     }
 

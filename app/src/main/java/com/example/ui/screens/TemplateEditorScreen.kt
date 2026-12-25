@@ -776,7 +776,7 @@ fun TemplateEditorScreen(
                     onUpdateTemplate { it.copy(showDiscountAndTax = v) }
                 }
                 HorizontalDivider(color = p.border)
-                TemplateSwitchRow("نمایش توضیحات زیر نام خدمت", template.showItemDescriptions) { v ->
+                TemplateSwitchRow("نمایش توضیحات زیر نام آیتم", template.showItemDescriptions) { v ->
                     onUpdateTemplate { it.copy(showItemDescriptions = v) }
                 }
                 HorizontalDivider(color = p.border)
@@ -863,7 +863,7 @@ fun TemplateEditorScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "خروجی کامل JSON شامل تمام دسته‌بندی‌ها، خدمات، تم، قالب فاکتور و تنظیمات برنامه.",
+                    text = "خروجی کامل JSON شامل تمام دسته‌بندی‌ها، آیتم‌ها، تم، قالب فاکتور و تنظیمات برنامه.",
                     style = MaterialTheme.typography.labelSmall,
                     color = p.textSecondary
                 )
@@ -1289,7 +1289,7 @@ fun TemplateEditorScreen(
             },
             text = {
                 Text(
-                    text = "با تایید این گزینه، تمام تنظیمات برنامه، تم ظاهری، قالب فاکتور و لیست خدمات به حالت اولیه کارخانه برمی‌گردند. مطمئن هستید؟",
+                    text = "با تایید این گزینه، تمام تنظیمات برنامه، تم ظاهری، قالب فاکتور و لیست آیتم‌ها به حالت اولیه کارخانه برمی‌گردند. مطمئن هستید؟",
                     color = p.textSecondary
                 )
             },
@@ -1717,7 +1717,7 @@ private fun LiveMiniInvoicePreview(
                     .padding(horizontal = 5.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("شرح خدمت", color = pdfYellow, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
+                Text("شرح آیتم", color = pdfYellow, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
                 if (template.showUsdPrices) {
                     Text("دلاری", color = pdfYellow, fontSize = 6.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
                 }

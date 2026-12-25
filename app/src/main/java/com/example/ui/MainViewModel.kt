@@ -52,8 +52,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
 enum class AppTab(val label: String) {
-    HOME("نرخ و خدمات"),
-    SERVICES("خدمات"),
+    HOME("نرخ و آیتم‌ها"),
+    SERVICES("آیتم‌ها"),
     INVOICES("فاکتور"),
     TEMPLATE("قالب")
 }
@@ -369,7 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveService(service: ServiceEntity) {
         viewModelScope.launch {
             repository.saveService(service)
-            emitMessage(if (service.id == 0L) "خدمت جدید اضافه شد" else "خدمت ویرایش شد")
+            emitMessage(if (service.id == 0L) "آیتم جدید اضافه شد" else "آیتم ویرایش شد")
         }
     }
 
@@ -497,7 +497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.applyImportedBackup(parsed)
             emitMessage(
-                "پشتیبان بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} خدمت و تمام تنظیمات)"
+                "پشتیبان بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} آیتم و تمام تنظیمات)"
             )
         }
     }
@@ -598,7 +598,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 githubRepoUrl = _githubRepoUrl.value
             )
             res.onSuccess { count ->
-                val msg = "بکاپ ابری ذخیره شد (${Formatters.formatNumber(count, template.value.usePersianDigits)} خدمت)"
+                val msg = "بکاپ ابری ذخیره شد (${Formatters.formatNumber(count, template.value.usePersianDigits)} آیتم)"
                 _cloudState.update { it.copy(isCloudBusy = false, statusMessage = msg, errorMessage = null) }
                 emitMessage(msg)
             }.onFailure { err ->
@@ -625,7 +625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _template.value = parsed.template
                 _templateResetVersion.update { it + 1 }
                 repository.applyImportedBackup(parsed)
-                val msg = "بکاپ ابری بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} خدمت)"
+                val msg = "بکاپ ابری بازیابی شد (${Formatters.formatNumber(parsed.services.size, parsed.template.usePersianDigits)} آیتم)"
                 _cloudState.update { it.copy(isCloudBusy = false, statusMessage = msg, errorMessage = null) }
                 emitMessage(msg)
             }.onFailure { err ->
@@ -924,7 +924,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openDraftPreview() {
         val d = _draft.value
         if (d.items.isEmpty()) {
-            emitMessage("ابتدا حداقل یک خدمت یا آیتم به فاکتور اضافه کنید")
+            emitMessage("ابتدا حداقل یک آیتم به فاکتور اضافه کنید")
             return
         }
         val tpl = template.value

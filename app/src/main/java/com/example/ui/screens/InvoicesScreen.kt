@@ -424,7 +424,7 @@ fun InvoicesScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             YellowPrimaryButton(
-                                text = "افزودن از خدمات",
+                                text = "افزودن از آیتم‌ها",
                                 onClick = { showServicePicker = true },
                                 icon = {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -456,7 +456,7 @@ fun InvoicesScreen(
                         item {
                             EmptyInvoiceArtwork(
                                 title = "هنوز آیتمی به فاکتور اضافه نشده",
-                                subtitle = "از لیست خدمات خود انتخاب کنید یا یک آیتم دلخواه بیفزایید."
+                                subtitle = "از لیست آیتم‌های خود انتخاب کنید یا یک آیتم دلخواه بیفزایید."
                             )
                         }
                     } else {
@@ -522,7 +522,7 @@ fun InvoicesScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "رند کردن خدمات به بالا تا ۵۰ هزار و کسر همان مابه‌التفاوت به‌عنوان تخفیف • مبلغ نهایی رند به ۱۰ هزار بالا",
+                                            text = "رند کردن آیتم‌ها به بالا تا ۵۰ هزار و کسر همان مابه‌التفاوت به‌عنوان تخفیف • مبلغ نهایی رند به ۱۰ هزار بالا",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = p.textSecondary
                                         )
@@ -1026,14 +1026,14 @@ private fun ServicePickerBottomSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "انتخاب از لیست خدمات",
+                text = "انتخاب از لیست آیتم‌ها",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
             )
             if (services.isEmpty()) {
                 Text(
-                    text = "خدمتی ثبت نشده است. از تب خدمات اضافه کنید.",
+                    text = "آیتمی ثبت نشده است. از تب آیتم‌ها اضافه کنید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = p.textSecondary,
                     modifier = Modifier.padding(16.dp)
@@ -1113,7 +1113,7 @@ private fun CustomItemBottomSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("عنوان خدمت / کالا") },
+                label = { Text("عنوان آیتم") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),

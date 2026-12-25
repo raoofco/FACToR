@@ -271,7 +271,7 @@ fun CategoryManagerBottomSheet(
                                         )
                                         Text(
                                             text = if (count > 0) {
-                                                "${Formatters.formatNumber(count, usePersianDigits)} خدمت"
+                                                "${Formatters.formatNumber(count, usePersianDigits)} آیتم"
                                             } else {
                                                 "خالی"
                                             },
@@ -329,7 +329,7 @@ fun CategoryManagerBottomSheet(
             text = {
                 Text(
                     text = if (affectedCount > 0) {
-                        "این دسته‌بندی شامل ${Formatters.formatNumber(affectedCount, usePersianDigits)} خدمت است. با حذف آن، همه خدماتش به دسته «سایر» منتقل می‌شوند."
+                        "این دسته‌بندی شامل ${Formatters.formatNumber(affectedCount, usePersianDigits)} آیتم است. با حذف آن، همه آیتم‌هایش به دسته «سایر» منتقل می‌شوند."
                     } else {
                         "این دسته‌بندی خالی است و از لیست حذف می‌شود."
                     },

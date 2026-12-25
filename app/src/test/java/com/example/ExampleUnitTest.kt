@@ -105,15 +105,9 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun starterServices_coversAllFourRequestedCategories() {
+    fun starterServices_isEmptyForPublicRelease() {
         val items = com.example.data.local.AppDatabase.starterServices()
-        val categories = items.map { it.category }.toSet()
-        assertEquals(
-            setOf("کامپیوتر و نرم‌افزار", "برقکاری ساختمان", "طراحی و نصب نئون", "خدمات استودیویی"),
-            categories
-        )
-        org.junit.Assert.assertTrue(items.size >= 20)
-        org.junit.Assert.assertTrue(items.all { it.usdPrice > 0.0 && it.name.isNotBlank() && it.unit.isNotBlank() })
+        org.junit.Assert.assertTrue(items.isEmpty())
     }
 
     @Test
@@ -148,7 +142,7 @@ class ExampleUnitTest {
         assertEquals("کامپیوتر و نرم‌افزار", estimator.predictCategory("نصب ویندوز ۱۱ و درایور"))
         assertEquals("برقکاری ساختمان", estimator.predictCategory("نصب لوستر و کلید هوشمند"))
         assertEquals("طراحی و نصب نئون", estimator.predictCategory("ساخت تابلو نئون فلکسی پلکسی"))
-        assertEquals("خدمات استودیویی", estimator.predictCategory("ضبط وکال و میکس مستر"))
+        assertEquals("استودیو و صدا", estimator.predictCategory("ضبط وکال و میکس مستر"))
 
         val sampleHtml = """
             <div>اجرت نصب ویندوز بین 600,000 تومان تا 1,100,000 تومان است</div>
@@ -163,7 +157,11 @@ class ExampleUnitTest {
 
     @Test
     fun appBackupManager_roundTripsServicesAndSettings() {
-        val services = com.example.data.local.AppDatabase.starterServices().take(3)
+        val services = listOf(
+            com.example.data.model.ServiceEntity(name = "آیتم ۱", usdPrice = 10.0, unit = "مورد", category = "تست"),
+            com.example.data.model.ServiceEntity(name = "آیتم ۲", usdPrice = 25.5, unit = "ساعت", category = "تست"),
+            com.example.data.model.ServiceEntity(name = "آیتم ۳", usdPrice = 5.0, unit = "عدد", category = "عمومی")
+        )
         val tpl = com.example.data.model.InvoiceTemplate(
             businessName = "استودیو تست",
             showUsdRate = true,

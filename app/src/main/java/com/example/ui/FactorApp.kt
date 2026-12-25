@@ -119,7 +119,7 @@ private data class NavDestination(
 
 private val Destinations = listOf(
     NavDestination(AppTab.HOME, "نرخ", Icons.Rounded.CurrencyExchange, Icons.Outlined.CurrencyExchange),
-    NavDestination(AppTab.SERVICES, "خدمات", Icons.Rounded.DesignServices, Icons.Outlined.DesignServices),
+    NavDestination(AppTab.SERVICES, "آیتم‌ها", Icons.Rounded.DesignServices, Icons.Outlined.DesignServices),
     NavDestination(AppTab.INVOICES, "فاکتور", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
     NavDestination(AppTab.TEMPLATE, "تنظیمات", Icons.Rounded.Tune, Icons.Outlined.Tune)
 )

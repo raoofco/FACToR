@@ -40,54 +40,15 @@ class AppRepository(
     }
 
     suspend fun upgradeDefaultServicesIfNeeded(activeRateToman: Long = 82_000L) {
-        val v4Synced = settingsStore.catalogV4SyncedFlow.first()
-        if (v4Synced) return
-
-        // Clean out obsolete legacy v1/v2 starter items so we don't leave stale duplicates
-        val toRemove = AppDatabase.legacyStarterNames + AppDatabase.legacyV2StarterNames
-        serviceDao.deleteByNames(toRemove)
-
-        val existing = serviceDao.getAllOnce()
-        val starterList = AppDatabase.starterServices()
-        val starterByName = starterList.associateBy { it.name }
-        val estimator = com.example.data.network.SmartServiceEstimator()
-        val rate = activeRateToman.coerceAtLeast(1L)
-
-        // One-time update: apply real market-calibrated prices to matching existing services
-        existing.forEach { current ->
-            val updatedStarter = starterByName[current.name]
-            if (updatedStarter != null) {
-                serviceDao.update(
-                    current.copy(
-                        usdPrice = updatedStarter.usdPrice,
-                        unit = updatedStarter.unit,
-                        description = updatedStarter.description,
-                        category = updatedStarter.category,
-                        sortOrder = updatedStarter.sortOrder
-                    )
-                )
-            } else {
-                val benchmark = estimator.lookupLocalBenchmark(current.name, rate)
-                if (benchmark != null) {
-                    serviceDao.update(
-                        current.copy(
-                            usdPrice = benchmark.usdPrice
-                        )
-                    )
-                }
-            }
-        }
-
-        // Add any missing real-market starter services
-        val existingNames = existing.map { it.name }.toSet()
-        val missing = starterList.filterNot { it.name in existingNames }
-        if (missing.isNotEmpty()) {
-            serviceDao.insertAll(missing)
-        }
-
+        val cleaned = settingsStore.publicCleanV1Flow.first()
+        if (cleaned) return
+        // One-time cleanup for public release: start with zero services and categories.
+        serviceDao.deleteAll()
+        settingsStore.clearCustomCategories()
         settingsStore.markCatalogV2Seeded()
         settingsStore.markCatalogV3Seeded()
         settingsStore.markCatalogV4Synced()
+        settingsStore.markPublicCleanV1Done()
     }
 
     suspend fun renameCategory(oldName: String, newName: String) {
@@ -119,7 +80,8 @@ class AppRepository(
         settingsStore.saveTemplate(InvoiceTemplate())
         settingsStore.saveGithubRepoUrl(com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO)
         settingsStore.setAutoFetchOnStart(true)
-        serviceDao.replaceAll(AppDatabase.starterServices())
+        settingsStore.clearCustomCategories()
+        serviceDao.deleteAll()
     }
 
     suspend fun saveService(service: ServiceEntity): Long {

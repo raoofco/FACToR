@@ -115,7 +115,7 @@ data class InvoiceTemplate(
     val showBusinessName: Boolean = true,
     val showBusinessLogo: Boolean = false,
     val businessLogoPath: String = "",
-    val businessSubtitle: String = "ارائه‌دهنده خدمات تخصصی دیجیتال",
+    val businessSubtitle: String = "محصولات دیجیتال، حضوری و فروشگاهی",
     val businessPhone: String = "۰۹۱۲-۰۰۰-۰۰۰۰",
     val showBusinessPhone: Boolean = true,
     val showPhoneIcon: Boolean = true,

@@ -349,7 +349,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "لیست قیمت روز خدمات",
+                    text = "لیست قیمت روز آیتم‌ها",
                     style = MaterialTheme.typography.titleMedium,
                     color = p.textPrimary,
                     fontWeight = FontWeight.Bold
@@ -373,7 +373,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "مدیریت خدمات",
+                        contentDescription = "مدیریت آیتم‌ها",
                         tint = p.primary,
                         modifier = Modifier.size(16.dp)
                     )
@@ -385,19 +385,19 @@ fun HomeScreen(
             item {
                 OledCard(contentPadding = PaddingValues(18.dp)) {
                     Text(
-                        text = "هنوز خدمتی ثبت نشده است",
+                        text = "هنوز آیتمی ثبت نشده است",
                         style = MaterialTheme.typography.titleSmall,
                         color = p.textPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "خدمات خود را با قیمت دلاری اضافه کنید تا همیشه به نرخ روز تبدیل شوند.",
+                        text = "آیتم‌های خود را با قیمت دلاری اضافه کنید تا همیشه به نرخ روز تبدیل شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = p.textSecondary
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     YellowPrimaryButton(
-                        text = "افزودن اولین خدمت",
+                        text = "افزودن اولین آیتم",
                         onClick = onOpenServices,
                         modifier = Modifier.fillMaxWidth()
                     )

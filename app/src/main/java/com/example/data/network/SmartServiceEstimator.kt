@@ -66,7 +66,7 @@ class SmartServiceEstimator(
                     "ترانس ۱۲", "۱۲ ولت", "12v", "ال ای دی نئون", "لایت باکس", "چلنیوم", "لحیم"
                 )
             ),
-            "خدمات استودیویی" to scoreKeywords(
+            "استودیو و صدا" to scoreKeywords(
                 text,
                 listOf(
                     "استودیو", "studio", "ضبط", "رکورد", "record", "وکال", "vocal", "صدا",
