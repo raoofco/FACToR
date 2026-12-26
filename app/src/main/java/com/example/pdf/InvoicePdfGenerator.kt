@@ -322,12 +322,16 @@ object InvoicePdfGenerator {
         normalTypeface: Typeface,
         boldTypeface: Typeface
     ) {
-        val pageW = paperSize.widthPt.toFloat()
-        val pageH = paperSize.heightPt.toFloat()
-        val isA5 = paperSize == PaperSize.A5
-        val margin = if (isA5) 20f else 32f
+        val actualPageW = paperSize.widthPt.toFloat()
+        val actualPageH = paperSize.heightPt.toFloat()
+        val pageW = PaperSize.A4.widthPt.toFloat()
+        val pageH = PaperSize.A4.heightPt.toFloat()
+        val scaleX = actualPageW / pageW
+        val scaleY = actualPageH / pageH
+        val isA5 = false
+        val margin = 32f
         val contentW = pageW - margin * 2f
-        val scale = (if (isA5) 0.78f else 1.0f) * template.fontScalePreset.factor
+        val scale = template.fontScalePreset.factor
         val palette = buildPalette(template)
         val useFa = template.usePersianDigits
 
@@ -396,11 +400,14 @@ object InvoicePdfGenerator {
         var canvas = page.canvas
 
         fun startPageBackground(c: Canvas) {
+            if (paperSize != PaperSize.A4) {
+                c.scale(scaleX, scaleY)
+            }
             fillPaint.color = palette.bg
             c.drawRect(0f, 0f, pageW, pageH, fillPaint)
             if (template.headerStyle == HeaderStyle.MODERN) {
                 fillPaint.color = palette.accent
-                c.drawRect(0f, 0f, pageW, if (isA5) 5f else 7f, fillPaint)
+                c.drawRect(0f, 0f, pageW, 7f, fillPaint)
             }
         }
 

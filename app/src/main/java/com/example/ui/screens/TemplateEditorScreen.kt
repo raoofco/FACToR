@@ -396,13 +396,6 @@ fun TemplateEditorScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = p.border)
-                TemplateSwitchRow(
-                    title = "عدسی ذره‌بین شیشه مایع (Liquid Glass)",
-                    checked = liquidGlassMagnifier,
-                    onCheckedChange = onSetLiquidGlassMagnifier
-                )
             }
         }
 

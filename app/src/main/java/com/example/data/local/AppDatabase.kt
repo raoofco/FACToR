@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 @Dao
 interface ServiceDao {
-    @Query("SELECT * FROM services ORDER BY sortOrder ASC, createdAt DESC")
+    @Query("SELECT * FROM services ORDER BY isStarred DESC, CASE WHEN isStarred = 1 THEN invoiceAddCount ELSE 0 END DESC, sortOrder ASC, createdAt DESC")
     fun observeAll(): Flow<List<ServiceEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -57,6 +57,15 @@ interface ServiceDao {
 
     @Query("SELECT * FROM services WHERE TRIM(barcode) = :code COLLATE NOCASE LIMIT 1")
     suspend fun findByBarcode(code: String): ServiceEntity?
+
+    @Query("UPDATE services SET isStarred = :starred WHERE id = :id")
+    suspend fun setStarred(id: Long, starred: Boolean)
+
+    @Query("UPDATE services SET invoiceAddCount = invoiceAddCount + 1 WHERE id = :id")
+    suspend fun incrementInvoiceAddCount(id: Long)
+
+    @Query("UPDATE services SET invoiceAddCount = CASE WHEN invoiceAddCount > 0 THEN invoiceAddCount - 1 ELSE 0 END WHERE id = :id")
+    suspend fun decrementInvoiceAddCount(id: Long)
 
     @Transaction
     suspend fun replaceAll(services: List<ServiceEntity>) {
@@ -98,7 +107,7 @@ interface InvoiceDao {
 
 @Database(
     entities = [ServiceEntity::class, InvoiceEntity::class, InvoiceItemEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -117,6 +126,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE services ADD COLUMN isStarred INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE services ADD COLUMN invoiceAddCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -124,7 +140,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "dollarfactor.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

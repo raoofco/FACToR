@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
+import com.example.data.model.AddServiceDraft
 import com.example.data.model.AppThemeMode
 import com.example.data.model.DraftInvoiceItem
 import com.example.data.model.InvoiceEntity
@@ -201,8 +202,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val triangularBottomBar: StateFlow<Boolean> = settingsStore.triangularBottomBarFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val liquidGlassMagnifier: StateFlow<Boolean> = settingsStore.liquidGlassMagnifierFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val liquidGlassMagnifier: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+
+    private val _addServiceDraft = MutableStateFlow(AddServiceDraft())
+    val addServiceDraft: StateFlow<AddServiceDraft> = _addServiceDraft.asStateFlow()
 
     val customCategories: StateFlow<List<String>> = settingsStore.customCategoriesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -397,6 +400,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteService(service)
             emitMessage("«${service.name}» حذف شد")
         }
+    }
+
+    fun duplicateService(service: ServiceEntity) {
+        viewModelScope.launch {
+            val copy = service.copy(
+                id = 0L,
+                name = "${service.name} (کپی)",
+                barcode = "",
+                isStarred = false,
+                invoiceAddCount = 0,
+                createdAt = System.currentTimeMillis()
+            )
+            repository.saveService(copy)
+            emitMessage("کپی از «${service.name}» ساخته شد")
+        }
+    }
+
+    fun toggleServiceStar(service: ServiceEntity) {
+        viewModelScope.launch {
+            val next = !service.isStarred
+            repository.setServiceStarred(service.id, next)
+            emitMessage(if (next) "«${service.name}» ستاره‌دار شد" else "ستاره «${service.name}» برداشته شد")
+        }
+    }
+
+    fun updateAddServiceDraft(draft: AddServiceDraft) {
+        _addServiceDraft.value = draft
+    }
+
+    fun clearAddServiceDraft() {
+        _addServiceDraft.value = AddServiceDraft()
     }
 
     fun setPlusSpinAnimationEnabled(enabled: Boolean) {
@@ -759,16 +793,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             d.copy(items = updatedItems)
         }
+        if (service.id > 0L) {
+            viewModelScope.launch {
+                repository.incrementServiceInvoiceCount(service.id)
+            }
+        }
         if (navigateToast && addedLocalId != -1L) {
             val capturedLocalId = addedLocalId
             val capturedPrevQty = prevQty
+            val capturedServiceId = service.id
             _snackbar.tryEmit(
                 SnackbarEvent(
                     message = "«${service.name}» به فاکتور اضافه شد",
                     actionLabel = "برگردون",
                     isUndo = true,
                     onAction = {
-                        undoAddService(capturedLocalId, capturedPrevQty)
+                        undoAddService(capturedLocalId, capturedPrevQty, capturedServiceId)
                     }
                 )
             )
@@ -794,7 +834,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun undoAddService(localId: Long, previousQuantity: Int) {
+    private fun undoAddService(localId: Long, previousQuantity: Int, serviceId: Long = 0L) {
         _draft.update { d ->
             if (previousQuantity <= 0) {
                 d.copy(items = d.items.filterNot { it.localId == localId })
@@ -802,6 +842,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 d.copy(items = d.items.map {
                     if (it.localId == localId) it.copy(quantity = previousQuantity) else it
                 })
+            }
+        }
+        if (serviceId > 0L) {
+            viewModelScope.launch {
+                repository.decrementServiceInvoiceCount(serviceId)
             }
         }
     }

@@ -16,8 +16,22 @@ data class ServiceEntity(
     val category: String = "عمومی",
     val description: String = "",
     val barcode: String = "",
+    val isStarred: Boolean = false,
+    val invoiceAddCount: Int = 0,
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+data class AddServiceDraft(
+    val name: String = "",
+    val usdText: String = "",
+    val tomanText: String = "",
+    val unit: String = "",
+    val category: String = "",
+    val description: String = "",
+    val barcode: String = "",
+    val isStarred: Boolean = false,
+    val hasUserTyped: Boolean = false
 )
 
 @Entity(tableName = "invoices")

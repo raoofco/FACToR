@@ -95,6 +95,12 @@ class AppRepository(
 
     suspend fun deleteService(service: ServiceEntity) = serviceDao.delete(service)
 
+    suspend fun setServiceStarred(id: Long, starred: Boolean) = serviceDao.setStarred(id, starred)
+
+    suspend fun incrementServiceInvoiceCount(id: Long) = serviceDao.incrementInvoiceAddCount(id)
+
+    suspend fun decrementServiceInvoiceCount(id: Long) = serviceDao.decrementInvoiceAddCount(id)
+
     suspend fun findServiceByBarcode(code: String): ServiceEntity? {
         val clean = code.trim()
         if (clean.isEmpty()) return null

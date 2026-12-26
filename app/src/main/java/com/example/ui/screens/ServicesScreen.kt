@@ -42,13 +42,17 @@ import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AddServiceDraft
 import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.RateState
@@ -91,10 +96,12 @@ import com.example.ui.components.OledCard
 import com.example.ui.components.SkeuoSquareActionKey
 import com.example.ui.components.YellowPrimaryButton
 import com.example.ui.components.skeuoRecessedWell
+import com.example.data.network.OnlineSuggestionOutcome
 import com.example.data.network.PriceSuggestion
 import com.example.data.network.SmartServiceEstimator
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 @Composable
@@ -104,8 +111,15 @@ fun ServicesScreen(
     rateState: RateState,
     template: InvoiceTemplate,
     serviceEstimator: SmartServiceEstimator,
+    addServiceDraft: AddServiceDraft = AddServiceDraft(),
+    triangularBottomBar: Boolean = false,
+    bottomBarFloating: Boolean = true,
+    onUpdateAddServiceDraft: (AddServiceDraft) -> Unit = {},
+    onClearAddServiceDraft: () -> Unit = {},
     onSaveService: (ServiceEntity) -> Unit,
     onDeleteService: (ServiceEntity) -> Unit,
+    onDuplicateService: (ServiceEntity) -> Unit = {},
+    onToggleServiceStar: (ServiceEntity) -> Unit = {},
     onAddCategory: (String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
@@ -143,7 +157,13 @@ fun ServicesScreen(
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatClearance = com.example.ui.LocalFloatingBottomClearance.current
-    val fabBottomLift = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
+    val listBottomLift = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
+    // With the triangular bar, tuck the Add Item button right beside its sloped upper shoulder
+    // so more of the item list remains visible above!
+    val fabBottomLift = when {
+        triangularBottomBar -> (if (bottomBarFloating) 114.dp else 104.dp) + navBarBottom
+        else -> listBottomLift
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -177,21 +197,25 @@ fun ServicesScreen(
                         editingService = null
                         showEditor = true
                     }
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .padding(
+                        horizontal = if (triangularBottomBar) 11.dp else 18.dp,
+                        vertical = if (triangularBottomBar) 10.dp else 14.dp
+                    )
                     .testTag("add_service_fab")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (triangularBottomBar) 4.dp else 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "افزودن آیتم جدید",
-                        tint = p.onPrimary
+                        tint = p.onPrimary,
+                        modifier = Modifier.size(if (triangularBottomBar) 20.dp else 24.dp)
                     )
                     Text(
-                        text = "آیتم جدید",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = if (triangularBottomBar) "جدید" else "آیتم جدید",
+                        style = if (triangularBottomBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         color = p.onPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -360,7 +384,7 @@ fun ServicesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp + fabBottomLift),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp + listBottomLift),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.id }) { service ->
@@ -374,25 +398,50 @@ fun ServicesScreen(
                         OledCard(
                             modifier = Modifier.animateItem(),
                             cornerRadius = p.cardRadius,
-                            contentPadding = PaddingValues(start = 12.dp, end = 2.dp, top = 5.dp, bottom = 5.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                // Row 1: Full-width item name, description, price badges & barcode
                                 Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(vertical = 4.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
-                                        text = service.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = p.textPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (service.isStarred) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = "آیتم ستاره‌دار",
+                                                tint = p.primary,
+                                                modifier = Modifier
+                                                    .padding(top = 2.dp)
+                                                    .size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = service.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = p.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (service.isStarred && service.invoiceAddCount > 0) {
+                                            Text(
+                                                text = "×${Formatters.formatNumber(service.invoiceAddCount, useFa)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = p.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                     if (service.description.isNotBlank()) {
                                         Text(
                                             text = service.description,
@@ -402,8 +451,8 @@ fun ServicesScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
                                     Row(
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -423,70 +472,119 @@ fun ServicesScreen(
                                             color = p.positive,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
-                                    }
-                                    if (service.barcode.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.QrCodeScanner,
-                                                contentDescription = "بارکد آیتم",
-                                                tint = p.textTertiary,
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                            Text(
-                                                text = service.barcode,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = p.textTertiary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        if (service.barcode.isNotBlank()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.QrCodeScanner,
+                                                    contentDescription = "بارکد آیتم",
+                                                    tint = p.textTertiary,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Text(
+                                                    text = service.barcode,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = p.textTertiary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
-                                LuxuryAddServiceKey(
-                                    onClick = { onAddServiceToCart(service) },
-                                    animateEnabled = plusSpinAnimationEnabled,
-                                    contentDescription = "افزودن به فاکتور",
-                                    sizeDp = 28.dp,
-                                    iconSizeDp = 17.dp,
-                                    testTag = "add_service_to_cart_${service.id}"
-                                )
-                                SkeuoSquareActionKey(
-                                    onClick = {
-                                        editingService = service
-                                        showEditor = true
-                                    },
-                                    contentDescription = "ویرایش آیتم",
-                                    isPrimaryYellow = false,
-                                    sizeDp = 28.dp,
-                                    testTag = "edit_service_${service.id}"
+                                HorizontalDivider(color = p.border.copy(alpha = 0.45f))
+
+                                // Row 2: Compact icon action bar (Add, Edit, Duplicate, Star, Delete)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "ویرایش آیتم",
-                                        tint = p.textSecondary,
-                                        modifier = Modifier.size(15.dp)
+                                    LuxuryAddServiceKey(
+                                        onClick = { onAddServiceToCart(service) },
+                                        animateEnabled = plusSpinAnimationEnabled,
+                                        contentDescription = "افزودن به فاکتور",
+                                        sizeDp = 30.dp,
+                                        iconSizeDp = 18.dp,
+                                        testTag = "add_service_to_cart_${service.id}"
                                     )
-                                }
-                                SkeuoSquareActionKey(
-                                    onClick = { pendingDelete = service },
-                                    contentDescription = "حذف آیتم",
-                                    isPrimaryYellow = false,
-                                    sizeDp = 28.dp,
-                                    testTag = "delete_service_${service.id}"
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "حذف آیتم",
-                                        tint = p.danger,
-                                        modifier = Modifier.size(15.dp)
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SkeuoSquareActionKey(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                editingService = service
+                                                showEditor = true
+                                            },
+                                            contentDescription = "ویرایش آیتم",
+                                            isPrimaryYellow = false,
+                                            sizeDp = 30.dp,
+                                            testTag = "edit_service_${service.id}"
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "ویرایش آیتم",
+                                                tint = p.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        SkeuoSquareActionKey(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDuplicateService(service)
+                                            },
+                                            contentDescription = "کپی آیتم",
+                                            isPrimaryYellow = false,
+                                            sizeDp = 30.dp,
+                                            testTag = "duplicate_service_${service.id}"
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ContentCopy,
+                                                contentDescription = "کپی آیتم",
+                                                tint = p.textSecondary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        SkeuoSquareActionKey(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleServiceStar(service)
+                                            },
+                                            contentDescription = if (service.isStarred) "برداشتن ستاره" else "ستاره‌دار کردن",
+                                            isPrimaryYellow = false,
+                                            sizeDp = 30.dp,
+                                            testTag = "star_service_${service.id}"
+                                        ) {
+                                            Icon(
+                                                imageVector = if (service.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                contentDescription = if (service.isStarred) "ستاره‌دار" else "بدون ستاره",
+                                                tint = if (service.isStarred) p.primary else p.textSecondary,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                        SkeuoSquareActionKey(
+                                            onClick = { pendingDelete = service },
+                                            contentDescription = "حذف آیتم",
+                                            isPrimaryYellow = false,
+                                            sizeDp = 30.dp,
+                                            testTag = "delete_service_${service.id}"
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "حذف آیتم",
+                                                tint = p.danger,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -521,16 +619,23 @@ fun ServicesScreen(
         }
         ServiceEditorBottomSheet(
             initial = editingService,
+            activeCategoryTab = selectedCategory,
+            addServiceDraft = addServiceDraft,
             activeRateToman = rateState.activeRateToman,
             template = template,
             existingCategories = allCategories,
             serviceEstimator = serviceEstimator,
+            onUpdateDraft = onUpdateAddServiceDraft,
+            onClearDraft = onClearAddServiceDraft,
             onRenameCategory = { oldName, newName ->
                 onRenameCategory(oldName, newName)
                 if (selectedCategory == oldName) selectedCategory = newName
             },
             onDismiss = { showEditor = false },
             onSave = { saved ->
+                if (editingService == null) {
+                    onClearAddServiceDraft()
+                }
                 onSaveService(saved)
                 showEditor = false
             }
@@ -570,10 +675,14 @@ fun ServicesScreen(
 @Composable
 private fun ServiceEditorBottomSheet(
     initial: ServiceEntity?,
+    activeCategoryTab: String,
+    addServiceDraft: AddServiceDraft,
     activeRateToman: Long,
     template: InvoiceTemplate,
     existingCategories: List<String>,
     serviceEstimator: SmartServiceEstimator,
+    onUpdateDraft: (AddServiceDraft) -> Unit,
+    onClearDraft: () -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (ServiceEntity) -> Unit
@@ -583,29 +692,41 @@ private fun ServiceEditorBottomSheet(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val useFa = template.usePersianDigits
+    val isFromAllTab = activeCategoryTab == "همه"
 
-    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    val isNew = initial == null
+    var name by remember { mutableStateOf(initial?.name ?: addServiceDraft.name) }
     var usdText by remember {
         mutableStateOf(
-            if (initial != null) Formatters.formatUsdForInput(initial.usdPrice) else ""
+            if (initial != null) Formatters.formatUsdForInput(initial.usdPrice) else addServiceDraft.usdText
         )
     }
     var tomanText by remember {
         mutableStateOf(
             if (initial != null && initial.usdPrice > 0.0 && activeRateToman > 0L) {
                 Formatters.convertUsdToToman(initial.usdPrice, activeRateToman, template.roundingMode).toString()
-            } else ""
+            } else addServiceDraft.tomanText
         )
     }
-    var unit by remember { mutableStateOf(initial?.unit ?: "پروژه") }
-    var category by remember { mutableStateOf(initial?.category ?: existingCategories.firstOrNull().orEmpty()) }
+    var unit by remember { mutableStateOf(initial?.unit ?: addServiceDraft.unit.ifBlank { "پروژه" }) }
+    var category by remember {
+        mutableStateOf(
+            when {
+                initial != null -> initial.category
+                !isFromAllTab -> activeCategoryTab
+                addServiceDraft.category.isNotBlank() -> addServiceDraft.category
+                else -> ""
+            }
+        )
+    }
     var localCustomCategories by remember { mutableStateOf<List<String>>(emptyList()) }
-    var description by remember { mutableStateOf(initial?.description.orEmpty()) }
-    var barcode by remember { mutableStateOf(initial?.barcode.orEmpty()) }
+    var description by remember { mutableStateOf(initial?.description ?: addServiceDraft.description) }
+    var barcode by remember { mutableStateOf(initial?.barcode ?: addServiceDraft.barcode) }
+    var isStarred by remember { mutableStateOf(initial?.isStarred ?: addServiceDraft.isStarred) }
     var showBarcodeScanner by remember { mutableStateOf(false) }
 
-    var categoryManuallyEdited by remember { mutableStateOf(initial != null) }
-    var unitManuallyEdited by remember { mutableStateOf(initial != null) }
+    var categoryManuallyEdited by remember { mutableStateOf(initial != null || !isFromAllTab || addServiceDraft.category.isNotBlank()) }
+    var unitManuallyEdited by remember { mutableStateOf(initial != null || addServiceDraft.unit.isNotBlank()) }
     var isSearchingPrice by remember { mutableStateOf(false) }
     var priceSuggestion by remember { mutableStateOf<PriceSuggestion?>(null) }
     var searchHintError by remember { mutableStateOf<String?>(null) }
@@ -615,6 +736,26 @@ private fun ServiceEditorBottomSheet(
     var newCategoryDraft by remember { mutableStateOf("") }
     var renameTargetCategory by remember { mutableStateOf<String?>(null) }
     var renameDraftText by remember { mutableStateOf("") }
+
+    fun syncDraftIfNew() {
+        if (isNew) {
+            val hasAny = name.isNotBlank() || usdText.isNotBlank() || tomanText.isNotBlank() ||
+                description.isNotBlank() || barcode.isNotBlank() || isStarred
+            onUpdateDraft(
+                AddServiceDraft(
+                    name = name,
+                    usdText = usdText,
+                    tomanText = tomanText,
+                    unit = unit,
+                    category = if (isFromAllTab) category else addServiceDraft.category,
+                    description = description,
+                    barcode = barcode,
+                    isStarred = isStarred,
+                    hasUserTyped = hasAny
+                )
+            )
+        }
+    }
 
     val usdVal = Formatters.parseDouble(usdText) ?: 0.0
     val tomanVal = Formatters.parseLong(tomanText) ?: 0L
@@ -654,30 +795,52 @@ private fun ServiceEditorBottomSheet(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         isSearchingPrice = true
         searchHintError = null
-        val predictedCat = serviceEstimator.predictCategory(name)
-        if (predictedCat != "عمومی") {
-            category = predictedCat
-            autoPredictedCategory = true
-        }
-        if (!unitManuallyEdited) {
-            unit = serviceEstimator.predictUnit(name)
-        }
         scope.launch {
-            val result = serviceEstimator.searchIranianWebAveragePrice(
-                serviceName = name,
-                activeRateToman = activeRateToman
-            )
+            val catDeferred = async {
+                serviceEstimator.suggestCategoryAndUnitOnline(
+                    serviceName = name,
+                    existingCategories = existingCategories
+                )
+            }
+            val priceDeferred = async {
+                serviceEstimator.searchIranianWebAveragePrice(
+                    serviceName = name,
+                    activeRateToman = activeRateToman
+                )
+            }
+            val catOutcome = catDeferred.await()
+            val priceResult = priceDeferred.await()
             isSearchingPrice = false
-            if (result != null) {
-                priceSuggestion = result
-                usdText = Formatters.formatUsdForInput(result.usdPrice)
-                tomanText = if (result.usdPrice > 0.0 && activeRateToman > 0L) {
-                    Formatters.convertUsdToToman(result.usdPrice, activeRateToman, template.roundingMode).toString()
+
+            when (catOutcome) {
+                is OnlineSuggestionOutcome.Success -> {
+                    // Auto-fill category ONLY when adding from the "همه" (All) tab!
+                    if (isFromAllTab && isNew) {
+                        category = catOutcome.result.category
+                        autoPredictedCategory = true
+                    }
+                    if (!unitManuallyEdited && catOutcome.result.unit.isNotBlank()) {
+                        unit = catOutcome.result.unit
+                    }
+                }
+                is OnlineSuggestionOutcome.OfflineOrError -> {
+                    if (isFromAllTab && isNew) {
+                        searchHintError = catOutcome.message
+                    }
+                }
+            }
+
+            if (priceResult != null) {
+                priceSuggestion = priceResult
+                usdText = Formatters.formatUsdForInput(priceResult.usdPrice)
+                tomanText = if (priceResult.usdPrice > 0.0 && activeRateToman > 0L) {
+                    Formatters.convertUsdToToman(priceResult.usdPrice, activeRateToman, template.roundingMode).toString()
                 } else ""
-            } else {
+            } else if (searchHintError == null) {
                 priceSuggestion = null
                 searchHintError = "قیمتی در نتایج وب برای این عنوان یافت نشد؛ می‌توانید دستی وارد کنید."
             }
+            syncDraftIfNew()
         }
     }
 
@@ -701,13 +864,40 @@ private fun ServiceEditorBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (initial == null) "افزودن آیتم جدید" else "ویرایش آیتم",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (initial == null) "افزودن آیتم جدید" else "ویرایش آیتم",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (isNew && (name.isNotBlank() || usdText.isNotBlank() || description.isNotBlank() || barcode.isNotBlank())) {
+                        TextButton(
+                            onClick = {
+                                name = ""
+                                usdText = ""
+                                tomanText = ""
+                                unit = "پروژه"
+                                category = if (isFromAllTab) "" else activeCategoryTab
+                                description = ""
+                                barcode = ""
+                                isStarred = false
+                                priceSuggestion = null
+                                searchHintError = null
+                                autoPredictedCategory = false
+                                categoryManuallyEdited = !isFromAllTab
+                                unitManuallyEdited = false
+                                onClearDraft()
+                            }
+                        ) {
+                            Text("پاک کردن", style = MaterialTheme.typography.labelSmall, color = p.danger)
+                        }
+                    }
+                }
 
-                // Lit-up Dollar ($) badge button that fills today's market price & predicts category
+                // Lit-up Dollar ($) badge button that fills today's market price & predicts category online
                 Row(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -739,14 +929,14 @@ private fun ServiceEditorBottomSheet(
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.AttachMoney,
-                            contentDescription = "پر کردن اجرت به نرخ روز و تشخیص دسته",
+                            contentDescription = "پر کردن اجرت و تشخیص آنلاین دسته",
                             tint = dollarTintColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Text(
                         text = when {
-                            isSearchingPrice -> "در حال یافتن..."
+                            isSearchingPrice -> "در حال جستجو..."
                             dollarLitUp -> "نرخ روز"
                             else -> "نرخ"
                         },
@@ -759,7 +949,11 @@ private fun ServiceEditorBottomSheet(
 
             if (dollarLitUp && priceSuggestion == null && !isSearchingPrice) {
                 Text(
-                    text = "علامت $ روشن شد — لمس کنید تا اجرت نرخ روز و دسته‌بندی خودکار پر شوند.",
+                    text = if (isFromAllTab && isNew) {
+                        "علامت $ روشن شد — لمس کنید تا قیمت روز و دسته‌بندی آنلاین پر شوند."
+                    } else {
+                        "علامت $ روشن شد — لمس کنید تا میانگین قیمت وب بررسی شود."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = p.primary
                 )
@@ -769,18 +963,9 @@ private fun ServiceEditorBottomSheet(
                 value = name,
                 onValueChange = { next ->
                     name = next
-                    if (next.trim().length >= 3) {
-                        val predictedCat = serviceEstimator.predictCategory(next)
-                        if (!categoryManuallyEdited && predictedCat != "عمومی") {
-                            category = predictedCat
-                            autoPredictedCategory = true
-                        }
-                        if (!unitManuallyEdited) {
-                            unit = serviceEstimator.predictUnit(next)
-                        }
-                    }
+                    syncDraftIfNew()
                 },
-                label = { Text("نام آیتم (مثلاً نصب ویندوز، محصول یا نصب لوستر)") },
+                label = { Text("نام آیتم (مثلاً کاشت ناخن، نصب ویندوز)") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
@@ -835,6 +1020,7 @@ private fun ServiceEditorBottomSheet(
                         tomanText = if (parsedUsd > 0.0 && activeRateToman > 0L) {
                             Formatters.convertUsdToToman(parsedUsd, activeRateToman, template.roundingMode).toString()
                         } else ""
+                        syncDraftIfNew()
                     },
                     label = { Text("قیمت دلاری") },
                     prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
@@ -851,6 +1037,7 @@ private fun ServiceEditorBottomSheet(
                     onValueChange = {
                         unit = it
                         unitManuallyEdited = true
+                        syncDraftIfNew()
                     },
                     label = { Text("واحد") },
                     singleLine = true,
@@ -869,6 +1056,7 @@ private fun ServiceEditorBottomSheet(
                     usdText = if (parsedToman > 0L && activeRateToman > 0L) {
                         Formatters.formatUsdForInput(parsedToman.toDouble() / activeRateToman.toDouble())
                     } else ""
+                    syncDraftIfNew()
                 },
                 label = { Text("قیمت تومانی (تبدیل دوطرفه با دلار)") },
                 suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
@@ -904,6 +1092,7 @@ private fun ServiceEditorBottomSheet(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 unit = preset
                                 unitManuallyEdited = true
+                                syncDraftIfNew()
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
@@ -929,6 +1118,7 @@ private fun ServiceEditorBottomSheet(
                         category = it
                         categoryManuallyEdited = true
                         autoPredictedCategory = false
+                        syncDraftIfNew()
                     },
                     label = {
                         Text(if (autoPredictedCategory) "دسته‌بندی (تشخیص هوشمند ✨)" else "دسته‌بندی")
@@ -1023,6 +1213,7 @@ private fun ServiceEditorBottomSheet(
                                 category = preset
                                 categoryManuallyEdited = true
                                 autoPredictedCategory = false
+                                syncDraftIfNew()
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
@@ -1066,6 +1257,7 @@ private fun ServiceEditorBottomSheet(
                                 autoPredictedCategory = false
                                 showNewCategoryInput = false
                                 newCategoryDraft = ""
+                                syncDraftIfNew()
                             }
                         },
                         modifier = Modifier.testTag("confirm_new_category_button")
@@ -1082,7 +1274,10 @@ private fun ServiceEditorBottomSheet(
             ) {
                 FactorOutlinedTextField(
                     value = barcode,
-                    onValueChange = { barcode = it },
+                    onValueChange = {
+                        barcode = it
+                        syncDraftIfNew()
+                    },
                     label = { Text("بارکد آیتم (اختیاری)") },
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
@@ -1127,7 +1322,10 @@ private fun ServiceEditorBottomSheet(
 
             FactorOutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    description = it
+                    syncDraftIfNew()
+                },
                 label = { Text("توضیحات کوتاه (اختیاری)") },
                 maxLines = 2,
                 shape = RoundedCornerShape(p.wellRadius),
@@ -1149,6 +1347,8 @@ private fun ServiceEditorBottomSheet(
                             category = category.trim().ifBlank { "عمومی" },
                             description = description.trim(),
                             barcode = barcode.trim(),
+                            isStarred = isStarred,
+                            invoiceAddCount = initial?.invoiceAddCount ?: 0,
                             sortOrder = initial?.sortOrder ?: 0,
                             createdAt = initial?.createdAt ?: System.currentTimeMillis()
                         )
@@ -1168,6 +1368,7 @@ private fun ServiceEditorBottomSheet(
             usePersianDigits = useFa,
             onBarcodeScanned = { code ->
                 barcode = code.trim()
+                syncDraftIfNew()
                 showBarcodeScanner = false
             },
             onDismiss = { showBarcodeScanner = false }

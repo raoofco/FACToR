@@ -14,10 +14,12 @@ import com.example.ui.FactorApp
 import com.example.ui.MainViewModel
 import com.example.ui.theme.FactorTheme
 import com.example.ui.theme.paletteForMode
+import com.example.util.configureAppCheck
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#181A20")),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#181A20"))

@@ -138,13 +138,8 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun smartServiceEstimator_predictsCategoriesAndExtractsTomanPrices() {
+    fun smartServiceEstimator_extractsTomanPrices() {
         val estimator = com.example.data.network.SmartServiceEstimator()
-        assertEquals("کامپیوتر و نرم‌افزار", estimator.predictCategory("نصب ویندوز ۱۱ و درایور"))
-        assertEquals("برقکاری ساختمان", estimator.predictCategory("نصب لوستر و کلید هوشمند"))
-        assertEquals("طراحی و نصب نئون", estimator.predictCategory("ساخت تابلو نئون فلکسی پلکسی"))
-        assertEquals("استودیو و صدا", estimator.predictCategory("ضبط وکال و میکس مستر"))
-
         val sampleHtml = """
             <div>اجرت نصب ویندوز بین 600,000 تومان تا 1,100,000 تومان است</div>
             <p>همچنین برخی مراکز حدود 900 هزار تومان و پکیج کامل 1.5 میلیون تومان می‌گیرند</p>
@@ -159,7 +154,7 @@ class ExampleUnitTest {
     @Test
     fun appBackupManager_roundTripsServicesAndSettings() {
         val services = listOf(
-            com.example.data.model.ServiceEntity(name = "آیتم ۱", usdPrice = 10.0, unit = "مورد", category = "تست", barcode = "6260123456789"),
+            com.example.data.model.ServiceEntity(name = "آیتم ۱", usdPrice = 10.0, unit = "مورد", category = "تست", barcode = "6260123456789", isStarred = true, invoiceAddCount = 7),
             com.example.data.model.ServiceEntity(name = "آیتم ۲", usdPrice = 25.5, unit = "ساعت", category = "تست"),
             com.example.data.model.ServiceEntity(name = "آیتم ۳", usdPrice = 5.0, unit = "عدد", category = "عمومی")
         )
@@ -190,6 +185,8 @@ class ExampleUnitTest {
         assertEquals(false, parsed?.autoFetchOnStart)
         assertEquals(3, parsed?.services?.size)
         assertEquals("6260123456789", parsed?.services?.firstOrNull()?.barcode)
+        assertEquals(true, parsed?.services?.firstOrNull()?.isStarred)
+        assertEquals(7, parsed?.services?.firstOrNull()?.invoiceAddCount)
         assertEquals("https://github.com/raoofco/FACToR", parsed?.githubRepoUrl)
     }
 

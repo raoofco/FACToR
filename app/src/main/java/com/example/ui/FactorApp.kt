@@ -157,6 +157,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val triangularBottomBar by viewModel.triangularBottomBar.collectAsStateWithLifecycle()
     val liquidGlassMagnifier by viewModel.liquidGlassMagnifier.collectAsStateWithLifecycle()
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
+    val addServiceDraft by viewModel.addServiceDraft.collectAsStateWithLifecycle()
 
     val currentTabState by rememberUpdatedState(activeTab)
     val haptic = LocalHapticFeedback.current
@@ -191,7 +192,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     )
     var pagerScrollJob by remember { mutableStateOf<Job?>(null) }
 
-    val isUserDraggingPager by pagerState.interactionSource.collectIsDraggedAsState()
+    var isProgrammaticTriJump by remember { mutableStateOf(false) }
     val triangularState by rememberUpdatedState(triangularBottomBar)
 
     // Distance-proportional smooth scroll spec for linear mode;
@@ -210,7 +211,12 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 pagerScrollJob?.cancel()
                 pagerScrollJob = scope.launch {
                     if (triangularState) {
-                        pagerState.scrollToPage(targetIdx)
+                        isProgrammaticTriJump = true
+                        try {
+                            pagerState.scrollToPage(targetIdx)
+                        } finally {
+                            isProgrammaticTriJump = false
+                        }
                     } else {
                         pagerState.animateScrollToPage(
                             page = targetIdx,
@@ -309,7 +315,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                 floating = false,
                                 triangular = triangularBottomBar,
                                 liquidGlassMagnifier = liquidGlassMagnifier,
-                                isPagerDragging = isUserDraggingPager,
+                                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
                                 indicatorPosition = {
                                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
@@ -401,8 +407,15 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         rateState = rateState,
                                         template = template,
                                         serviceEstimator = viewModel.serviceEstimator,
+                                        addServiceDraft = addServiceDraft,
+                                        triangularBottomBar = triangularBottomBar,
+                                        bottomBarFloating = bottomBarFloating,
+                                        onUpdateAddServiceDraft = viewModel::updateAddServiceDraft,
+                                        onClearAddServiceDraft = viewModel::clearAddServiceDraft,
                                         onSaveService = viewModel::saveService,
                                         onDeleteService = viewModel::deleteService,
+                                        onDuplicateService = viewModel::duplicateService,
+                                        onToggleServiceStar = viewModel::toggleServiceStar,
                                         onAddCategory = viewModel::addCategory,
                                         onRenameCategory = viewModel::renameCategory,
                                         onDeleteCategory = viewModel::deleteCategory,
@@ -513,7 +526,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 floating = bottomBarFloating,
                 triangular = triangularBottomBar,
                 liquidGlassMagnifier = liquidGlassMagnifier,
-                isPagerDragging = isUserDraggingPager,
+                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
                 indicatorPosition = {
                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                         .coerceIn(0f, (tabs.size - 1).toFloat())

@@ -100,6 +100,8 @@ object AppBackupManager {
                     put("category", s.category)
                     put("description", s.description)
                     put("barcode", s.barcode)
+                    put("isStarred", s.isStarred)
+                    put("invoiceAddCount", s.invoiceAddCount)
                     put("sortOrder", s.sortOrder)
                 })
             }
@@ -178,6 +180,8 @@ object AppBackupManager {
                                 category = obj.optString("category", "عمومی").ifBlank { "عمومی" },
                                 description = obj.optString("description", ""),
                                 barcode = obj.optString("barcode", ""),
+                                isStarred = obj.optBoolean("isStarred", false),
+                                invoiceAddCount = obj.optInt("invoiceAddCount", 0).coerceAtLeast(0),
                                 sortOrder = obj.optInt("sortOrder", i)
                             )
                         )
