@@ -3,6 +3,8 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -38,8 +41,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +53,11 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,13 +75,16 @@ import com.example.data.model.AppThemeMode
 import com.example.ui.AppTab
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
+import kotlin.math.tan
 
 data class DockNavDestination(
     val tab: AppTab,
@@ -87,14 +97,11 @@ private val DockRubberyEasing = CubicBezierEasing(0.32f, 0.0f, 0.18f, 1.0f)
 
 /**
  * High-performance bottom navigation bar supporting:
- * - Floating (default) or Docked mode
- * - Classic Linear or Experimental Soft-Edge Triangular layout
+ * - True Floating (overlay over scrollable menu content) or Docked mode
+ * - Classic Linear or Experimental Crisp Rounded Triangular layout
  * - Liquid Glass refractive/magnifying optical lens active indicator
- * - Distance-proportional smooth indicator glide
- * - Rubbery 360° tire-squash spin + subtle upward hop on every crossed tab icon
- *
- * All indicator, magnification, spin, and lift transforms run strictly inside
- * graphicsLayer / offset lambdas to avoid recomposition churn.
+ * - Distance-proportional smooth indicator glide (and direct 2D straight-line jumps in triangle mode!)
+ * - Rubbery 360° tire-squash spin + subtle upward hop on crossed/arriving tab icons
  */
 @Composable
 fun FactorBottomDock(
@@ -105,6 +112,7 @@ fun FactorBottomDock(
     floating: Boolean,
     triangular: Boolean,
     liquidGlassMagnifier: Boolean,
+    isPagerDragging: Boolean = false,
     indicatorPosition: () -> Float,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
@@ -114,45 +122,11 @@ fun FactorBottomDock(
     val scope = rememberCoroutineScope()
     val useMagnifier = p.isGlass && liquidGlassMagnifier
 
-    // One independent rubbery spin+hop Animatable per tab icon (GPU-only transform)
     val spinProgress = remember(destinations.size) {
         List(destinations.size) { Animatable(0f) }
     }
 
-    // Trigger rubbery spin + lift whenever the gliding indicator sweeps past a tab index
-    LaunchedEffect(destinations.size) {
-        var prevPos = indicatorPosition()
-        snapshotFlow { indicatorPosition() }.collect { curr ->
-            if (abs(curr - prevPos) > 0.0005f) {
-                val movingForward = curr > prevPos
-                for (i in destinations.indices) {
-                    val threshold = i.toFloat()
-                    val crossed = if (movingForward) {
-                        prevPos < threshold && curr >= threshold
-                    } else {
-                        prevPos > threshold && curr <= threshold
-                    }
-                    if (crossed) {
-                        val anim = spinProgress[i]
-                        scope.launch {
-                            anim.snapTo(0f)
-                            anim.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(
-                                    durationMillis = 460,
-                                    easing = DockRubberyEasing
-                                )
-                            )
-                            anim.snapTo(0f)
-                        }
-                    }
-                }
-                prevPos = curr
-            }
-        }
-    }
-
-    val hopPx = with(density) { 8.dp.toPx() }
+    val hopPx = with(density) { 6.dp.toPx() }
     val dockShape = remember(p.dockRadius, p.mode, floating) {
         if (floating) RoundedCornerShape(p.dockRadius.coerceAtLeast(28.dp))
         else RoundedCornerShape(0.dp)
@@ -165,6 +139,21 @@ fun FactorBottomDock(
         }
     }
 
+    fun triggerIconSpin(index: Int) {
+        val anim = spinProgress.getOrNull(index) ?: return
+        scope.launch {
+            anim.snapTo(0f)
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 460,
+                    easing = DockRubberyEasing
+                )
+            )
+            anim.snapTo(0f)
+        }
+    }
+
     if (triangular) {
         TriangularBottomDock(
             destinations = destinations,
@@ -173,14 +162,36 @@ fun FactorBottomDock(
             usePersianDigits = usePersianDigits,
             floating = floating,
             useMagnifier = useMagnifier,
+            isPagerDragging = isPagerDragging,
             indicatorPosition = indicatorPosition,
             spinProgress = spinProgress,
             hopPx = hopPx,
             pillShape = pillShape,
+            onTriggerIconSpin = ::triggerIconSpin,
             onSelectTab = onSelectTab,
             modifier = modifier
         )
         return
+    }
+
+    // In Linear mode, spin+hop every crossed tab icon as the gliding pill sweeps across
+    LaunchedEffect(destinations.size) {
+        var prevPos = indicatorPosition()
+        snapshotFlow { indicatorPosition() }.collect { curr ->
+            if (abs(curr - prevPos) > 0.0005f) {
+                val movingForward = curr > prevPos
+                for (i in destinations.indices) {
+                    val threshold = i.toFloat()
+                    val crossed = if (movingForward) {
+                        prevPos < threshold && curr >= threshold
+                    } else {
+                        prevPos > threshold && curr <= threshold
+                    }
+                    if (crossed) triggerIconSpin(i)
+                }
+                prevPos = curr
+            }
+        }
     }
 
     val outerPadH = if (floating) {
@@ -189,17 +200,14 @@ fun FactorBottomDock(
             else -> 12.dp
         }
     } else 0.dp
-    val outerPadV = if (floating) 8.dp else 0.dp
+    val outerPadV = if (floating) 10.dp else 0.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .let {
-                if (!floating) {
-                    it.background(
-                        if (p.isGlass) p.dockBackground else p.dockBackground
-                    ).skeuoHorizontalGroove()
-                } else it
+                if (!floating) it.background(p.dockBackground).skeuoHorizontalGroove()
+                else it
             }
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = outerPadH, vertical = outerPadV)
@@ -236,19 +244,26 @@ fun FactorBottomDock(
                 }
         ) {
             val itemWidth = maxWidth / destinations.size
-            val indicatorW = if (floating) itemWidth else itemWidth
+            val innerHeight = maxHeight
+            val pillWidth = (itemWidth - 14.dp).coerceIn(50.dp, 68.dp)
+            val pillHeight = (innerHeight - 10.dp).coerceIn(40.dp, 46.dp)
 
-            // Active gliding indicator / Liquid Glass magnifying droplet
             ActiveIndicatorPill(
-                width = indicatorW,
+                width = pillWidth,
                 useMagnifier = useMagnifier,
                 isFloating = floating,
                 pillShape = pillShape,
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .height(pillHeight)
                     .offset {
-                        val wPx = with(density) { itemWidth.toPx() }
-                        IntOffset((indicatorPosition() * wPx).roundToInt(), 0)
+                        val slotPx = with(density) { itemWidth.toPx() }
+                        val pillWPx = with(density) { pillWidth.toPx() }
+                        val pillHPx = with(density) { pillHeight.toPx() }
+                        val innerHPx = with(density) { innerHeight.toPx() }
+                        IntOffset(
+                            x = (indicatorPosition() * slotPx + (slotPx - pillWPx) / 2f).roundToInt(),
+                            y = ((innerHPx - pillHPx) / 2f).roundToInt()
+                        )
                     }
             )
 
@@ -257,12 +272,14 @@ fun FactorBottomDock(
                     val selected = activeTab == dest.tab
                     DockTabButton(
                         dest = dest,
-                        index = idx,
                         selected = selected,
                         cartCount = cartCount,
                         usePersianDigits = usePersianDigits,
                         useMagnifier = useMagnifier,
-                        indicatorPosition = indicatorPosition,
+                        proximity = {
+                            val dist = abs(indicatorPosition() - idx.toFloat())
+                            (1f - dist * 1.15f).coerceIn(0f, 1f)
+                        },
                         spinAnim = spinProgress[idx],
                         hopPx = hopPx,
                         pillShape = pillShape,
@@ -278,14 +295,18 @@ fun FactorBottomDock(
 }
 
 /**
- * Experimental Soft-Edge Triangular Bottom Bar:
- * - Top vertex: فاکتور (INVOICES, with cart badge)
- * - Right edge: نرخ (HOME)
- * - Left edge: تنظیمات (TEMPLATE)
+ * Experimental Crisp Rounded Triangular Bottom Bar:
+ * - Top vertex: فاکتور (INVOICES, with cart badge strictly inside)
+ * - Right side: نرخ (HOME)
+ * - Left side: تنظیمات (TEMPLATE)
  * - Bottom center (between نرخ and تنظیمات): آیتم‌ها (SERVICES)
  *
- * Uses absolute visual coordinates so left/right match the user's exact specification
- * even inside an RTL CompositionLocal.
+ * Uses straight geometric triangle edges with polished rounded vertex fillets.
+ * All icons, labels, badges, and indicator/magnifier are strictly inscribed and clipped
+ * inside the exact same rounded triangle path.
+ *
+ * Direct 2D jumps: tapping ANY tab flies the active indicator directly in a straight line
+ * `(x1, y1) -> (x2, y2)` ignoring linear tab order (e.g., 1->3, 1->2, 2->4, 4->1).
  */
 @Composable
 private fun TriangularBottomDock(
@@ -295,34 +316,32 @@ private fun TriangularBottomDock(
     usePersianDigits: Boolean,
     floating: Boolean,
     useMagnifier: Boolean,
+    isPagerDragging: Boolean,
     indicatorPosition: () -> Float,
     spinProgress: List<Animatable<Float, *>>,
     hopPx: Float,
-    pillShape: androidx.compose.ui.graphics.Shape,
+    pillShape: Shape,
+    onTriggerIconSpin: (Int) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
-    val homeDest = destinations.first { it.tab == AppTab.HOME }
-    val servicesDest = destinations.first { it.tab == AppTab.SERVICES }
-    val invoicesDest = destinations.first { it.tab == AppTab.INVOICES }
-    val templateDest = destinations.first { it.tab == AppTab.TEMPLATE }
 
     val homeIdx = destinations.indexOfFirst { it.tab == AppTab.HOME }.coerceAtLeast(0)
     val servicesIdx = destinations.indexOfFirst { it.tab == AppTab.SERVICES }.coerceAtLeast(1)
     val invoicesIdx = destinations.indexOfFirst { it.tab == AppTab.INVOICES }.coerceAtLeast(2)
     val templateIdx = destinations.indexOfFirst { it.tab == AppTab.TEMPLATE }.coerceAtLeast(3)
 
-    // Visual anchor coordinates as fractions of (width, height) in LTR visual space
+    // Strictly inscribed visual anchor coordinates inside the crisp rounded triangle (LTR space)
     fun anchorFraction(tabIndex: Int): Offset = when (tabIndex) {
-        homeIdx -> Offset(0.83f, 0.72f)      // Right edge: نرخ
-        servicesIdx -> Offset(0.50f, 0.74f)  // Bottom center: آیتم‌ها
-        invoicesIdx -> Offset(0.50f, 0.25f)  // Top vertex: فاکتور
-        templateIdx -> Offset(0.17f, 0.72f)  // Left edge: تنظیمات
-        else -> Offset(0.50f, 0.74f)
+        invoicesIdx -> Offset(0.50f, 0.37f)  // Top vertex zone: فاکتور
+        homeIdx -> Offset(0.71f, 0.78f)      // Right edge zone: نرخ
+        servicesIdx -> Offset(0.50f, 0.78f)  // Bottom center: آیتم‌ها
+        templateIdx -> Offset(0.29f, 0.78f)  // Left edge zone: تنظیمات
+        else -> Offset(0.50f, 0.78f)
     }
 
     fun lerpVisualAnchor(pos: Float): Offset {
@@ -335,18 +354,76 @@ private fun TriangularBottomDock(
         return Offset(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
     }
 
-    val outerPadH = if (floating) 18.dp else 0.dp
-    val outerPadBottom = if (floating) 8.dp else 0.dp
-    val barHeight = if (floating) 136.dp else 132.dp
-    val itemW = 78.dp
-    val itemH = 54.dp
+    val activeIdx = destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
+    val directAnchor = remember {
+        Animatable(anchorFraction(activeIdx), Offset.VectorConverter)
+    }
+    var directJob by remember { mutableStateOf<Job?>(null) }
 
-    val surfaceFill = if (p.isGlass) p.dockBackground else p.dockBackground
+    // Direct 2D straight-line flight whenever activeTab changes (from ANY edge to ANY edge!)
+    LaunchedEffect(activeIdx, isPagerDragging) {
+        if (!isPagerDragging) {
+            val from = directAnchor.value
+            val to = anchorFraction(activeIdx)
+            val dist = hypot(to.x - from.x, to.y - from.y)
+            if (dist > 0.005f) {
+                // Spin target immediately + any icon the straight-line flight physically grazes
+                val crossed = mutableSetOf<Int>()
+                crossed.add(activeIdx)
+                for (i in destinations.indices) {
+                    if (i != activeIdx && pointToSegmentDist(anchorFraction(i), from, to) < 0.14f) {
+                        crossed.add(i)
+                    }
+                }
+                crossed.forEach { onTriggerIconSpin(it) }
+
+                directJob?.cancel()
+                val durationMs = (165 + (dist * 210f)).roundToInt().coerceIn(180, 320)
+                directJob = scope.launch {
+                    directAnchor.animateTo(
+                        targetValue = to,
+                        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+        }
+    }
+
+    // During manual finger horizontal drag, sync the 2D indicator with the live pager offset
+    LaunchedEffect(isPagerDragging) {
+        if (isPagerDragging) {
+            directJob?.cancel()
+            snapshotFlow { indicatorPosition() }.collect { pos ->
+                directAnchor.snapTo(lerpVisualAnchor(pos))
+            }
+        }
+    }
+
+    val outerPadH = if (floating) 10.dp else 0.dp
+    val outerPadBottom = if (floating) 10.dp else 0.dp
+    val barHeight = if (floating) 164.dp else 156.dp
+    val itemW = 62.dp
+    val itemH = 48.dp
+    val pillW = 56.dp
+    val pillH = 42.dp
+    val topCornerPx = with(density) { 22.dp.toPx() }
+    val bottomFilletPx = with(density) { 15.dp.toPx() }
+
+    val triShape = remember(topCornerPx, bottomFilletPx) {
+        GenericShape { size, _ ->
+            addPath(
+                buildRoundedTrianglePath(
+                    size = size,
+                    topCornerRadius = topCornerPx,
+                    bottomFilletRadius = bottomFilletPx
+                )
+            )
+        }
+    }
+
+    val surfaceFill = p.dockBackground
     val strokeTop = if (p.isGlass) p.cardBorderTop else p.border
     val strokeBottom = if (p.isGlass) p.cardBorderBottom else p.border
-    val glassBgTop = Color(0x6E273654)
-    val glassBgMid = Color(0x52152036)
-    val glassBgBot = Color(0x780F182A)
 
     Box(
         modifier = modifier
@@ -359,65 +436,52 @@ private fun TriangularBottomDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
+                .let { base ->
+                    if (floating) {
+                        base.shadow(
+                            elevation = if (p.isGlass) 16.dp else 12.dp,
+                            shape = triShape,
+                            ambientColor = Color.Black.copy(alpha = 0.40f),
+                            spotColor = Color.Black.copy(alpha = 0.50f)
+                        )
+                    } else base
+                }
+                .clip(triShape)
                 .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val cornerR = if (floating) 34.dp.toPx() else 28.dp.toPx()
-                    val pad = if (floating) 2.dp.toPx() else 0f
-
-                    val vTop = Offset(w * 0.50f, pad)
-                    val vRight = Offset(w - pad, h - pad)
-                    val vLeft = Offset(pad, h - pad)
-
-                    val triPath = buildSoftTrianglePath(
-                        p0 = vTop,
-                        p1 = vRight,
-                        p2 = vLeft,
-                        radius = cornerR,
-                        flatBottom = !floating
+                    val triPath = buildRoundedTrianglePath(
+                        size = size,
+                        topCornerRadius = topCornerPx,
+                        bottomFilletRadius = bottomFilletPx
                     )
                     val fillBrush = if (p.isGlass) {
                         Brush.verticalGradient(
-                            colors = listOf(glassBgTop, glassBgMid, glassBgBot)
+                            colors = listOf(Color(0x702B3B5A), Color(0x52162238), Color(0x780F182A))
                         )
                     } else {
                         SolidColor(surfaceFill)
                     }
-                    val borderBrush = Brush.verticalGradient(
-                        colors = listOf(strokeTop, strokeBottom)
-                    )
-                    val innerSpecPath = buildSoftTrianglePath(
-                        p0 = Offset(vTop.x, vTop.y + 1.5.dp.toPx()),
-                        p1 = Offset(vRight.x - 2.dp.toPx(), vRight.y - 1.5.dp.toPx()),
-                        p2 = Offset(vLeft.x + 2.dp.toPx(), vLeft.y - 1.5.dp.toPx()),
-                        radius = (cornerR - 2.dp.toPx()).coerceAtLeast(10f),
-                        flatBottom = !floating
+                    val borderBrush = Brush.verticalGradient(colors = listOf(strokeTop, strokeBottom))
+                    val insetPx = 1.5.dp.toPx()
+                    val innerSpecPath = buildRoundedTrianglePath(
+                        size = Size(size.width - insetPx * 2f, size.height - insetPx * 2f),
+                        topCornerRadius = (topCornerPx - insetPx).coerceAtLeast(8f),
+                        bottomFilletRadius = (bottomFilletPx - insetPx).coerceAtLeast(6f),
+                        offsetX = insetPx,
+                        offsetY = insetPx
                     )
 
                     onDrawBehind {
-                        // Soft elevation drop shadow under triangle
-                        if (floating) {
-                            drawPath(
-                                path = triPath,
-                                color = Color.Black.copy(alpha = 0.28f),
-                                style = Stroke(width = 8.dp.toPx())
-                            )
-                        }
                         drawPath(path = triPath, brush = fillBrush)
                         drawPath(
                             path = triPath,
                             brush = borderBrush,
-                            style = Stroke(width = if (p.isGlass) 1.3.dp.toPx() else 1.dp.toPx())
+                            style = Stroke(width = if (p.isGlass) 2.2.dp.toPx() else 1.8.dp.toPx())
                         )
                         if (p.isGlass) {
                             drawPath(
                                 path = innerSpecPath,
                                 brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0x55FFFFFF),
-                                        Color.Transparent,
-                                        Color(0x28A7CCFF)
-                                    )
+                                    colors = listOf(Color(0x60FFFFFF), Color.Transparent, Color(0x2EA7CCFF))
                                 ),
                                 style = Stroke(width = 1.dp.toPx())
                             )
@@ -431,61 +495,57 @@ private fun TriangularBottomDock(
             val itemWPx = with(density) { itemW.toPx() }
             val itemHPx = with(density) { itemH.toPx() }
 
-            // Convert visual LTR x into Compose offset x (in RTL, positive offset shifts LEFT from right edge)
-            fun visualCenterToOffsetX(visualCenterX: Float): Int {
+            val pillWPx = with(density) { pillW.toPx() }
+            val pillHPx = with(density) { pillH.toPx() }
+
+            fun visualCenterToOffsetX(visualCenterX: Float, widthPx: Float): Int {
                 return if (isRtl) {
-                    (wPx - visualCenterX - itemWPx / 2f).roundToInt()
+                    (widthPx.let { wPx - visualCenterX - it / 2f }).roundToInt()
                 } else {
-                    (visualCenterX - itemWPx / 2f).roundToInt()
+                    (visualCenterX - widthPx / 2f).roundToInt()
                 }
             }
 
-            // Gliding indicator droplet / pill smoothly traversing triangle edges
+            // Gliding indicator flies directly in 2D straight line from ANY edge to ANY edge!
             ActiveIndicatorPill(
-                width = itemW,
+                width = pillW,
                 useMagnifier = useMagnifier,
-                isFloating = floating,
+                isFloating = true,
                 pillShape = pillShape,
                 modifier = Modifier
-                    .height(itemH)
+                    .height(pillH)
                     .offset {
-                        val a = lerpVisualAnchor(indicatorPosition())
-                        val cx = a.x * wPx
-                        val cy = a.y * hPx
+                        val a = directAnchor.value
                         IntOffset(
-                            x = visualCenterToOffsetX(cx),
-                            y = (cy - itemHPx / 2f).roundToInt()
+                            x = visualCenterToOffsetX(a.x * wPx, pillWPx),
+                            y = (a.y * hPx - pillHPx / 2f).roundToInt()
                         )
                     }
             )
 
-            val entries = listOf(
-                homeDest to homeIdx,
-                servicesDest to servicesIdx,
-                invoicesDest to invoicesIdx,
-                templateDest to templateIdx
-            )
-
-            entries.forEach { (dest, idx) ->
+            destinations.forEachIndexed { idx, dest ->
                 val anchor = anchorFraction(idx)
                 DockTabButton(
                     dest = dest,
-                    index = idx,
                     selected = activeTab == dest.tab,
                     cartCount = cartCount,
                     usePersianDigits = usePersianDigits,
                     useMagnifier = useMagnifier,
-                    indicatorPosition = indicatorPosition,
+                    proximity = {
+                        val d = hypot(directAnchor.value.x - anchor.x, directAnchor.value.y - anchor.y)
+                        (1f - d * 3.8f).coerceIn(0f, 1f)
+                    },
                     spinAnim = spinProgress[idx],
                     hopPx = hopPx,
                     pillShape = pillShape,
+                    compactBadge = true,
                     onClick = { onSelectTab(dest.tab) },
                     modifier = Modifier
                         .width(itemW)
                         .height(itemH)
                         .offset {
                             IntOffset(
-                                x = visualCenterToOffsetX(anchor.x * wPx),
+                                x = visualCenterToOffsetX(anchor.x * wPx, itemWPx),
                                 y = (anchor.y * hPx - itemHPx / 2f).roundToInt()
                             )
                         }
@@ -500,18 +560,17 @@ private fun ActiveIndicatorPill(
     width: Dp,
     useMagnifier: Boolean,
     isFloating: Boolean,
-    pillShape: androidx.compose.ui.graphics.Shape,
+    pillShape: Shape,
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
     Box(
         modifier = modifier
             .width(width)
-            .let { if (!isFloating && !useMagnifier) it.padding(horizontal = 8.dp, vertical = 2.dp) else it }
             .graphicsLayer {
                 if (useMagnifier) {
-                    scaleX = 1.05f
-                    scaleY = 1.09f
+                    scaleX = 1.0f
+                    scaleY = 1.0f
                 }
             }
             .clip(pillShape)
@@ -520,22 +579,14 @@ private fun ActiveIndicatorPill(
                     Modifier
                         .background(
                             brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x66FFFFFF),
-                                    Color(0x28D6E8FF),
-                                    Color(0x36FCD535)
-                                )
+                                colors = listOf(Color(0x66FFFFFF), Color(0x28D6E8FF), Color(0x36FCD535))
                             ),
                             shape = pillShape
                         )
                         .border(
                             width = 1.25.dp,
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xE6FFFFFF),
-                                    Color(0x66B4DCFF),
-                                    Color(0xAAFCD535)
-                                )
+                                colors = listOf(Color(0xE6FFFFFF), Color(0x66B4DCFF), Color(0xAAFCD535))
                             ),
                             shape = pillShape
                         )
@@ -545,17 +596,14 @@ private fun ActiveIndicatorPill(
                                 center = Offset(size.width * 0.5f, size.height * 0.14f),
                                 radius = size.width * 0.55f
                             )
+                            val caustic = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, p.primary.copy(alpha = 0.20f)),
+                                startY = size.height * 0.62f,
+                                endY = size.height
+                            )
                             onDrawBehind {
-                                // Top curved droplet specular reflection
                                 drawRect(brush = lensHighlight)
-                                // Bottom subtle caustic yellow tint rim
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, p.primary.copy(alpha = 0.20f)),
-                                        startY = size.height * 0.62f,
-                                        endY = size.height
-                                    )
-                                )
+                                drawRect(brush = caustic)
                             }
                         }
                 } else {
@@ -573,15 +621,15 @@ private fun ActiveIndicatorPill(
 @Composable
 private fun DockTabButton(
     dest: DockNavDestination,
-    index: Int,
     selected: Boolean,
     cartCount: Int,
     usePersianDigits: Boolean,
     useMagnifier: Boolean,
-    indicatorPosition: () -> Float,
+    proximity: () -> Float,
     spinAnim: Animatable<Float, *>,
     hopPx: Float,
-    pillShape: androidx.compose.ui.graphics.Shape,
+    pillShape: Shape,
+    compactBadge: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -603,12 +651,7 @@ private fun DockTabButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .graphicsLayer {
-                // Optical Liquid Glass magnifying scale when droplet passes over this tab
-                val magnify = if (useMagnifier) {
-                    val dist = abs(indicatorPosition() - index.toFloat())
-                    val prox = (1f - dist * 1.15f).coerceIn(0f, 1f)
-                    1f + 0.14f * prox
-                } else 1f
+                val magnify = if (useMagnifier) 1f + 0.08f * proximity() else 1f
                 val s = pressScale * magnify
                 scaleX = s
                 scaleY = s
@@ -627,7 +670,7 @@ private fun DockTabButton(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             val iconModifier = Modifier
-                .size(21.dp)
+                .size(if (compactBadge) 20.dp else 21.dp)
                 .graphicsLayer {
                     val t = spinAnim.value
                     if (t > 0f && t < 1f) {
@@ -649,12 +692,13 @@ private fun DockTabButton(
                     badge = {
                         Badge(
                             containerColor = p.danger,
-                            contentColor = Color.White
+                            contentColor = Color.White,
+                            modifier = if (compactBadge) Modifier.offset(x = 2.dp, y = 2.dp) else Modifier
                         ) {
                             Text(
                                 Formatters.formatNumber(cartCount, usePersianDigits),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = if (compactBadge) 9.sp else 10.sp
                             )
                         }
                     }
@@ -685,69 +729,97 @@ private fun DockTabButton(
     }
 }
 
-private fun Modifier.liquidGlassBarSurface(shape: androidx.compose.ui.graphics.Shape): Modifier =
+private fun Modifier.liquidGlassBarSurface(shape: Shape): Modifier =
     this.background(
         brush = Brush.verticalGradient(
-            colors = listOf(
-                Color(0x6E2B3A57),
-                Color(0x52172238),
-                Color(0x730F172A)
-            )
+            colors = listOf(Color(0x6E2B3A57), Color(0x52172238), Color(0x730F172A))
         ),
         shape = shape
     )
 
 /**
- * Builds a smooth rounded triangle path using quadratic Bezier corner fillets.
- * When flatBottom is true (Docked mode), bottom corners keep a gentler edge flush to the bottom.
+ * Crisp geometric rounded triangle built from straight edges and uniformly polished
+ * rounded vertices in BOTH floating and docked modes:
+ * - Top vertex preserves the clean quadratic fillet.
+ * - Left and right bottom vertices use exact tangent circular arc fillets so they
+ *   match the top corner's smooth visual roundness instead of pinching sharp.
  */
-private fun buildSoftTrianglePath(
-    p0: Offset, // top
-    p1: Offset, // bottom-right
-    p2: Offset, // bottom-left
-    radius: Float,
-    flatBottom: Boolean
+private fun buildRoundedTrianglePath(
+    size: Size,
+    topCornerRadius: Float,
+    bottomFilletRadius: Float,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f
 ): Path {
-    fun unitVec(from: Offset, to: Offset): Offset {
-        val dx = to.x - from.x
-        val dy = to.y - from.y
-        val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-        return Offset(dx / len, dy / len)
+    val w = size.width
+    val h = size.height
+    val top = Offset(offsetX + w * 0.50f, offsetY + h * 0.015f)
+    val bottomRight = Offset(offsetX + w * 0.992f, offsetY + h * 0.985f)
+    val bottomLeft = Offset(offsetX + w * 0.008f, offsetY + h * 0.985f)
+
+    fun moveAlong(from: Offset, toward: Offset, dist: Float): Offset {
+        val dx = toward.x - from.x
+        val dy = toward.y - from.y
+        val len = hypot(dx, dy).coerceAtLeast(1e-4f)
+        val clamped = dist.coerceAtMost(len * 0.42f)
+        return Offset(from.x + dx / len * clamped, from.y + dy / len * clamped)
     }
 
-    val topR = radius * 1.15f
-    val bottomR = if (flatBottom) radius * 0.45f else radius * 0.95f
+    val topStart = moveAlong(top, bottomLeft, topCornerRadius)
+    val topEnd = moveAlong(top, bottomRight, topCornerRadius)
 
-    val u01 = unitVec(p0, p1)
-    val u02 = unitVec(p0, p2)
-    val u10 = unitVec(p1, p0)
-    val u12 = unitVec(p1, p2)
-    val u21 = unitVec(p2, p1)
-    val u20 = unitVec(p2, p0)
+    val diagLen = hypot(bottomRight.x - top.x, bottomRight.y - top.y).coerceAtLeast(1e-4f)
+    val baseLen = (bottomRight.x - bottomLeft.x).coerceAtLeast(1e-4f)
+    val alpha = atan2(bottomRight.y - top.y, bottomRight.x - top.x).coerceAtLeast(0.05f)
+    val tanHalf = tan(alpha / 2f).coerceAtLeast(0.05f)
+    val d = (bottomFilletRadius / tanHalf).coerceAtMost(minOf(diagLen, baseLen) * 0.35f)
+    val r = d * tanHalf
 
-    // Smooth curved shoulder around top vertex for comfortable room around "فاکتور"
-    val topRight = Offset(p0.x + u01.x * topR, p0.y + u01.y * topR)
-    val topLeft = Offset(p0.x + u02.x * topR, p0.y + u02.y * topR)
+    val brStart = moveAlong(bottomRight, top, d)
+    val brEnd = Offset(bottomRight.x - d, bottomRight.y)
+    val cBR = Offset(brEnd.x, brEnd.y - r)
+    val brStartAngle = Math.toDegrees(atan2((brStart.y - cBR.y).toDouble(), (brStart.x - cBR.x).toDouble())).toFloat()
+    val brSweep = 90f - brStartAngle
 
-    val rightTop = Offset(p1.x + u10.x * bottomR, p1.y + u10.y * bottomR)
-    val rightBot = Offset(p1.x + u12.x * bottomR, p1.y + u12.y * bottomR)
-
-    val leftBot = Offset(p2.x + u21.x * bottomR, p2.y + u21.y * bottomR)
-    val leftTop = Offset(p2.x + u20.x * bottomR, p2.y + u20.y * bottomR)
+    val blStart = Offset(bottomLeft.x + d, bottomLeft.y)
+    val blEnd = moveAlong(bottomLeft, top, d)
+    val cBL = Offset(blStart.x, blStart.y - r)
+    val blEndAngleRaw = Math.toDegrees(atan2((blEnd.y - cBL.y).toDouble(), (blEnd.x - cBL.x).toDouble())).toFloat()
+    val blEndAngle = if (blEndAngleRaw < 0f) blEndAngleRaw + 360f else blEndAngleRaw
+    val blSweep = blEndAngle - 90f
 
     return Path().apply {
-        moveTo(topLeft.x, topLeft.y)
-        quadraticTo(p0.x, p0.y, topRight.x, topRight.y)
-        lineTo(rightTop.x, rightTop.y)
-        if (flatBottom) {
-            quadraticTo(p1.x, p1.y, p1.x, p1.y)
-            lineTo(p2.x, p2.y)
-            quadraticTo(p2.x, p2.y, leftTop.x, leftTop.y)
-        } else {
-            quadraticTo(p1.x, p1.y, rightBot.x, rightBot.y)
-            lineTo(leftBot.x, leftBot.y)
-            quadraticTo(p2.x, p2.y, leftTop.x, leftTop.y)
-        }
+        moveTo(topStart.x, topStart.y)
+        quadraticTo(top.x, top.y, topEnd.x, topEnd.y)
+
+        lineTo(brStart.x, brStart.y)
+        arcTo(
+            rect = Rect(cBR.x - r, cBR.y - r, cBR.x + r, cBR.y + r),
+            startAngleDegrees = brStartAngle,
+            sweepAngleDegrees = brSweep,
+            forceMoveTo = false
+        )
+
+        lineTo(blStart.x, blStart.y)
+        arcTo(
+            rect = Rect(cBL.x - r, cBL.y - r, cBL.x + r, cBL.y + r),
+            startAngleDegrees = 90f,
+            sweepAngleDegrees = blSweep,
+            forceMoveTo = false
+        )
+
+        lineTo(topStart.x, topStart.y)
         close()
     }
+}
+
+private fun pointToSegmentDist(p: Offset, a: Offset, b: Offset): Float {
+    val dx = b.x - a.x
+    val dy = b.y - a.y
+    val lenSq = dx * dx + dy * dy
+    if (lenSq < 1e-6f) return hypot(p.x - a.x, p.y - a.y)
+    val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq).coerceIn(0f, 1f)
+    val projX = a.x + t * dx
+    val projY = a.y + t * dy
+    return hypot(p.x - projX, p.y - projY)
 }

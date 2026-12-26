@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -138,6 +141,10 @@ fun ServicesScreen(
         }
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val floatClearance = com.example.ui.LocalFloatingBottomClearance.current
+    val fabBottomLift = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -152,6 +159,7 @@ fun ServicesScreen(
             val fabShape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius + 4.dp) }
             Box(
                 modifier = Modifier
+                    .padding(bottom = fabBottomLift)
                     .graphicsLayer {
                         scaleX = fabScale
                         scaleY = fabScale
@@ -352,7 +360,7 @@ fun ServicesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp + fabBottomLift),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.id }) { service ->

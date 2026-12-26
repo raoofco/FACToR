@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -156,11 +159,15 @@ fun InvoicesScreen(
             )
         }
 
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val floatClearance = com.example.ui.LocalFloatingBottomClearance.current
+        val extraBottom = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
+
         if (subTab == 0) {
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp, top = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp + extraBottom, top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Paper size visual selector (A4 / A5)
@@ -665,13 +672,23 @@ fun InvoicesScreen(
                     }
                 }
 
-                // Docked summary bar
+                // Docked summary bar (floats cleanly above floating bottom dock)
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(bottom = extraBottom)
                         .fillMaxWidth()
-                        .background(p.dockBackground)
-                        .skeuoHorizontalGroove()
+                        .let {
+                            if (extraBottom > 0.dp) {
+                                it
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .clip(RoundedCornerShape(p.cardRadius))
+                                    .background(p.surfaceSolid.copy(alpha = 0.94f))
+                                    .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
+                            } else {
+                                it.background(p.dockBackground).skeuoHorizontalGroove()
+                            }
+                        }
                 ) {
                     Row(
                         modifier = Modifier
@@ -752,7 +769,7 @@ fun InvoicesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + extraBottom),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(invoices, key = { it.invoice.id }) { record ->

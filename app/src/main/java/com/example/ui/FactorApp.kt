@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +26,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -65,6 +68,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +116,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/**
+ * Dynamic bottom scroll clearance provided to tab lists / FABs when the bottom bar floats
+ * directly on top of menu content (0.dp when docked or on tablet NavigationRail).
+ */
+val LocalFloatingBottomClearance = staticCompositionLocalOf { 0.dp }
 
 private val Destinations = listOf(
     DockNavDestination(AppTab.HOME, "نرخ", Icons.Rounded.CurrencyExchange, Icons.Outlined.CurrencyExchange),
@@ -180,7 +191,11 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     )
     var pagerScrollJob by remember { mutableStateOf<Job?>(null) }
 
-    // Distance-proportional smooth scroll spec: fast for 1 tab (190ms), smooth & readable for 3 tabs (360ms)
+    val isUserDraggingPager by pagerState.interactionSource.collectIsDraggedAsState()
+    val triangularState by rememberUpdatedState(triangularBottomBar)
+
+    // Distance-proportional smooth scroll spec for linear mode;
+    // instant page switch for triangular mode so its 2D indicator flies straight from edge to edge!
     val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic, scope, pagerState) {
         { tab ->
             val targetIdx = tabs.indexOf(tab).coerceAtLeast(0)
@@ -194,13 +209,17 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
             if (currentIdx != targetIdx || pagerState.currentPageOffsetFraction != 0f) {
                 pagerScrollJob?.cancel()
                 pagerScrollJob = scope.launch {
-                    pagerState.animateScrollToPage(
-                        page = targetIdx,
-                        animationSpec = tween(
-                            durationMillis = durationMs,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    if (triangularState) {
+                        pagerState.scrollToPage(targetIdx)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = targetIdx,
+                            animationSpec = tween(
+                                durationMillis = durationMs,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -241,12 +260,24 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         AuroraAmbientBackground()
 
         val useRail = maxWidth >= 600.dp
+        val isOverlayBottomBar = (bottomBarFloating || triangularBottomBar) && !useRail
+        val floatingClearance = when {
+            !isOverlayBottomBar -> 0.dp
+            triangularBottomBar && bottomBarFloating -> 178.dp
+            triangularBottomBar -> 164.dp
+            else -> 92.dp
+        }
 
         // Keep Scaffold + HorizontalPager permanently mounted so opening/closing InvoicePreviewScreen
         // never tears down or glitches pager scroll state or touch dispatchers.
+        CompositionLocalProvider(LocalFloatingBottomClearance provides floatingClearance) {
         Scaffold(
                     containerColor = Color.Transparent,
-                    contentWindowInsets = WindowInsets.safeDrawing,
+                    contentWindowInsets = if (isOverlayBottomBar) {
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    } else {
+                        WindowInsets.safeDrawing
+                    },
                     snackbarHost = {
                         val toast = activeToast.value
                         if (toast != null) {
@@ -259,20 +290,26 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                     if (activeToast.value?.first == toast.first) {
                                         activeToast.value = null
                                     }
-                                }
+                                },
+                                modifier = if (isOverlayBottomBar) {
+                                    Modifier
+                                        .windowInsetsPadding(WindowInsets.navigationBars)
+                                        .padding(bottom = floatingClearance)
+                                } else Modifier
                             )
                         }
                     },
                     bottomBar = {
-                        if (!useRail) {
+                        if (!useRail && !isOverlayBottomBar) {
                             FactorBottomDock(
                                 destinations = Destinations,
                                 activeTab = activeTab,
                                 cartCount = cartCount,
                                 usePersianDigits = template.usePersianDigits,
-                                floating = bottomBarFloating,
+                                floating = false,
                                 triangular = triangularBottomBar,
                                 liquidGlassMagnifier = liquidGlassMagnifier,
+                                isPagerDragging = isUserDraggingPager,
                                 indicatorPosition = {
                                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
@@ -463,6 +500,28 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                         }
                     }
                 }
+        }
+
+        // Overlay Bottom Bar: used for floating linear and both floating & docked triangular docks
+        // so the real page background & cards remain visible around the empty sides of the bar.
+        if (isOverlayBottomBar && !isPreviewOpen) {
+            FactorBottomDock(
+                destinations = Destinations,
+                activeTab = activeTab,
+                cartCount = cartCount,
+                usePersianDigits = template.usePersianDigits,
+                floating = bottomBarFloating,
+                triangular = triangularBottomBar,
+                liquidGlassMagnifier = liquidGlassMagnifier,
+                isPagerDragging = isUserDraggingPager,
+                indicatorPosition = {
+                    (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, (tabs.size - 1).toFloat())
+                },
+                onSelectTab = selectTabSnappy,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
 
         AnimatedVisibility(
             visible = isPreviewOpen,

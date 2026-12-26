@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -304,12 +307,16 @@ fun TemplateEditorScreen(
                 rootWidthPx = coords.size.width.toFloat()
             }
     ) {
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val floatClearance = com.example.ui.LocalFloatingBottomClearance.current
+        val extraBottom = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
+
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Transparent),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + extraBottom),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Title Row
@@ -1033,7 +1040,7 @@ fun TemplateEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "نوار پایین مثلثی با لبه نرم",
+                                text = "نوار پایین مثلثی",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = p.textPrimary,
                                 fontWeight = FontWeight.Medium
