@@ -386,7 +386,7 @@ fun CloudBackupSection(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        FactorOutlinedTextField(
             value = donateDraft,
             onValueChange = {
                 donateDraft = it
@@ -406,7 +406,7 @@ fun CloudBackupSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = licenseInput,
                     onValueChange = { licenseInput = it.trim() },
                     label = { Text("کد لایسنس حامی") },
@@ -495,7 +495,7 @@ fun CloudBackupSection(
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = davUrl,
                     onValueChange = { davUrl = it },
                     label = { Text("آدرس سرور / پوشه WebDAV") },
@@ -506,7 +506,7 @@ fun CloudBackupSection(
                     colors = oledTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = davUser,
                     onValueChange = { davUser = it },
                     label = { Text("نام کاربری") },
@@ -515,7 +515,7 @@ fun CloudBackupSection(
                     colors = oledTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = davPass,
                     onValueChange = { davPass = it },
                     label = { Text("رمز عبور / App Password") },

@@ -63,7 +63,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,9 +76,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -103,9 +111,11 @@ import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
 import com.example.data.model.businessPhones
+import com.example.data.network.DeveloperAvatarCache
 import com.example.data.network.UpdateCheckResult
 import com.example.ui.components.CloudBackupSection
 import com.example.ui.components.EaseOutSnappy
+import com.example.ui.components.FactorOutlinedTextField
 import com.example.ui.components.GithubBrandIcon
 import com.example.ui.components.InstagramBrandIcon
 import com.example.ui.components.OledCard
@@ -140,6 +150,12 @@ fun TemplateEditorScreen(
     onSetPlusSpinAnimation: (Boolean) -> Unit = {},
     swipeDismissToastEnabled: Boolean = true,
     onSetSwipeDismissToast: (Boolean) -> Unit = {},
+    bottomBarFloating: Boolean = true,
+    onSetBottomBarFloating: (Boolean) -> Unit = {},
+    triangularBottomBar: Boolean = false,
+    onSetTriangularBottomBar: (Boolean) -> Unit = {},
+    liquidGlassMagnifier: Boolean = true,
+    onSetLiquidGlassMagnifier: (Boolean) -> Unit = {},
     onSaveGithubRepoUrl: (String) -> Unit,
     onCheckForUpdate: (String) -> Unit,
     onBuildBackupJson: () -> String,
@@ -221,23 +237,73 @@ fun TemplateEditorScreen(
     }
 
     val listState = rememberLazyListState()
-    val showFloatingPreview by remember {
+    val density = LocalDensity.current
+
+    // Track real root-space bounds of the root container and inline preview card
+    // so the floating A5 preview glides smoothly straight from the card to top-left!
+    var rootTopPx by remember { mutableFloatStateOf(0f) }
+    var rootWidthPx by remember { mutableFloatStateOf(0f) }
+    var inlineTopPx by remember { mutableFloatStateOf(0f) }
+    var inlineLeftPx by remember { mutableFloatStateOf(0f) }
+    var inlineWidthPx by remember { mutableFloatStateOf(0f) }
+
+    val floatingTargetWidthPx = with(density) { 137.dp.toPx() }
+    val floatingPadTopPx = with(density) { 10.dp.toPx() }
+    val floatingPadLeftPx = with(density) { 12.dp.toPx() } // RTL TopEnd == visual left
+
+    val floatingState by remember {
         derivedStateOf {
-            val visible = listState.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) return@derivedStateOf false
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf Triple(0f, 0f, false)
+
             val firstIdx = listState.firstVisibleItemIndex
-            val firstOffset = visible.first().offset
-            // Item order: title(0), theme(1), live_preview(2), business_info(3), pdf_appearance(4), invoice_calc(5), app_behavior(6)
-            val passedInlinePreview = firstIdx > 2 || (firstIdx == 2 && firstOffset < -160)
-            val reachedBehavior = firstIdx >= 6 || visible.any {
-                val k = it.key
-                k == "app_behavior" || k == "sample_preview_btn" || k == "local_backup" || k == "cloud_backup" || k == "developer_about"
+            val liveItem = visible.firstOrNull { it.key == "live_preview" }
+
+            // Compute scroll-linked progress 0f (aligned with inline card) -> 1f (docked top-left)
+            val progress = when {
+                firstIdx > 2 -> 1f
+                liveItem != null -> {
+                    val itemHeight = liveItem.size.coerceAtLeast(1).toFloat()
+                    val scrolledPast = (-liveItem.offset).toFloat()
+                    (scrolledPast / (itemHeight * 0.72f)).coerceIn(0f, 1f)
+                }
+                else -> 0f
             }
-            passedInlinePreview && !reachedBehavior
+
+            // Compute smooth continuous fade-out alpha as app_behavior / lower sections enter viewport
+            val behaviorItem = visible.firstOrNull {
+                val k = it.key
+                k == "app_behavior" || k == "sample_preview_btn" || k == "local_backup" ||
+                    k == "cloud_backup" || k == "developer_about"
+            }
+            val exitAlpha = when {
+                firstIdx >= 6 -> 0f
+                behaviorItem != null && behaviorItem.key == "app_behavior" -> {
+                    val vpH = info.viewportEndOffset.coerceAtLeast(1).toFloat()
+                    val fadeStart = vpH * 0.92f
+                    val fadeEnd = vpH * 0.45f
+                    ((behaviorItem.offset - fadeEnd) / (fadeStart - fadeEnd)).coerceIn(0f, 1f)
+                }
+                behaviorItem != null -> 0f
+                else -> 1f
+            }
+
+            // Smooth entrance fade so card blends seamlessly out of the inline preview
+            val enterAlpha = (progress / 0.14f).coerceIn(0f, 1f)
+            val combinedAlpha = (enterAlpha * exitAlpha).coerceIn(0f, 1f)
+            Triple(progress, combinedAlpha, combinedAlpha > 0.01f)
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootTopPx = coords.positionInRoot().y
+                rootWidthPx = coords.size.width.toFloat()
+            }
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -323,6 +389,13 @@ fun TemplateEditorScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = p.border)
+                TemplateSwitchRow(
+                    title = "عدسی ذره‌بین شیشه مایع (Liquid Glass)",
+                    checked = liquidGlassMagnifier,
+                    onCheckedChange = onSetLiquidGlassMagnifier
+                )
             }
         }
 
@@ -375,6 +448,12 @@ fun TemplateEditorScreen(
                             .aspectRatio(
                                 if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
                             )
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                inlineLeftPx = pos.x
+                                inlineTopPx = pos.y - rootTopPx
+                                inlineWidthPx = coords.size.width.toFloat()
+                            }
                     )
                 }
             }
@@ -504,7 +583,7 @@ fun TemplateEditorScreen(
                     }
                     AnimatedVisibility(visible = template.showBusinessName) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            FactorOutlinedTextField(
                                 value = template.businessName,
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessName = v) } },
                                 label = { Text("نام فروشگاه / مجموعه (اختیاری)") },
@@ -515,7 +594,7 @@ fun TemplateEditorScreen(
                                     .fillMaxWidth()
                                     .testTag("tpl_business_name_input")
                             )
-                            OutlinedTextField(
+                            FactorOutlinedTextField(
                                 value = template.businessSubtitle,
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessSubtitle = v) } },
                                 label = { Text("شعار یا توضیح کوتاه (اختیاری)") },
@@ -540,7 +619,7 @@ fun TemplateEditorScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = phoneValue,
                                         onValueChange = { v ->
                                             val updated = phoneRows.toMutableList().apply { this[idx] = v }
@@ -686,7 +765,7 @@ fun TemplateEditorScreen(
                         checked = template.showInstagram
                     ) { v -> onUpdateTemplate { it.copy(showInstagram = v) } }
                     AnimatedVisibility(visible = template.showInstagram) {
-                        OutlinedTextField(
+                        FactorOutlinedTextField(
                             value = template.instagramHandle,
                             onValueChange = { v -> onUpdateTemplate { it.copy(instagramHandle = v) } },
                             label = { Text("آیدی اینستاگرام (مثلاً @myshop)") },
@@ -701,7 +780,7 @@ fun TemplateEditorScreen(
 
                     HorizontalDivider(color = p.border)
 
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = template.economicCode,
                         onValueChange = { v -> onUpdateTemplate { it.copy(economicCode = v) } },
                         label = { Text("شناسه / کد اقتصادی (اختیاری)") },
@@ -710,7 +789,7 @@ fun TemplateEditorScreen(
                         colors = oledTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = template.businessAddress,
                         onValueChange = { v -> onUpdateTemplate { it.copy(businessAddress = v) } },
                         label = { Text("آدرس (اختیاری)") },
@@ -720,7 +799,7 @@ fun TemplateEditorScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        FactorOutlinedTextField(
                             value = template.invoicePrefix,
                             onValueChange = { v -> onUpdateTemplate { it.copy(invoicePrefix = v) } },
                             label = { Text("پیشوند شماره") },
@@ -729,7 +808,7 @@ fun TemplateEditorScreen(
                             colors = oledTextFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        FactorOutlinedTextField(
                             value = nextNumText,
                             onValueChange = { v ->
                                 val clean = Formatters.sanitizeNumberInput(v)
@@ -746,7 +825,7 @@ fun TemplateEditorScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = template.footerNote,
                         onValueChange = { v -> onUpdateTemplate { it.copy(footerNote = v) } },
                         label = { Text("متن پاورقی / شرایط پرداخت") },
@@ -888,7 +967,7 @@ fun TemplateEditorScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = defaultTaxText,
                     onValueChange = { v ->
                         val clean = Formatters.sanitizeNumberInput(v, allowDecimal = true)
@@ -922,6 +1001,68 @@ fun TemplateEditorScreen(
                 HorizontalDivider(color = p.border)
                 TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت", swipeDismissToastEnabled) { v ->
                     onSetSwipeDismissToast(v)
+                }
+                HorizontalDivider(color = p.border)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "حالت نوار ناوبری پایین",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                SegmentedPillSelector(
+                    options = listOf(true, false),
+                    selected = bottomBarFloating,
+                    onSelect = { floating ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetBottomBarFloating(floating)
+                    },
+                    labelProvider = { if (it) "شناور (Floating)" else "ثابت (Docked)" }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = p.border)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "نوار پایین مثلثی با لبه نرم",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = p.textPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "آزمایشی",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = p.onPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(p.primary)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            text = "فاکتور بالا • نرخ راست • تنظیمات چپ • آیتم‌ها پایین",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.textTertiary
+                        )
+                    }
+                    SkeuoSwitch(
+                        checked = triangularBottomBar,
+                        onCheckedChange = { v ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSetTriangularBottomBar(v)
+                        },
+                        modifier = Modifier.testTag("triangular_bottom_bar_switch")
+                    )
                 }
             }
         }
@@ -1040,31 +1181,29 @@ fun TemplateEditorScreen(
                             .border(2.dp, p.primary.copy(alpha = 0.75f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        SubcomposeAsyncImage(
-                            model = "https://github.com/raoofco.png",
-                            contentDescription = "آواتار گیت‌هاب raoofco",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            loading = {
-                                Text(
-                                    text = "R",
-                                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
-                                    color = p.primary,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            },
-                            error = {
-                                Text(
-                                    text = "R",
-                                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
-                                    color = p.primary,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            },
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape)
-                                .testTag("developer_github_avatar")
-                        )
+                        val avatarBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, context) {
+                            value = DeveloperAvatarCache.loadOnce(context)
+                        }
+                        val bmp = avatarBitmap
+                        if (bmp != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "آواتار گیت‌هاب raoofco",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .testTag("developer_github_avatar")
+                            )
+                        } else {
+                            Text(
+                                text = "R",
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
+                                color = p.primary,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.testTag("developer_github_avatar")
+                            )
+                        }
                     }
                     Text(
                         text = "raoofco",
@@ -1282,19 +1421,11 @@ fun TemplateEditorScreen(
         item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
 
-        // Floating Live Mini Invoice Preview while editing store/appearance/calc settings
-        AnimatedVisibility(
-            visible = showFloatingPreview,
-            enter = fadeIn(tween(180, easing = EaseOutSnappy)) +
-                scaleIn(tween(220, easing = EaseOutSnappy), initialScale = 0.84f) +
-                slideInVertically(tween(220, easing = EaseOutSnappy)) { -it / 3 },
-            exit = fadeOut(tween(150, easing = EaseOutSnappy)) +
-                scaleOut(tween(160, easing = EaseOutSnappy), targetScale = 0.84f) +
-                slideOutVertically(tween(160, easing = EaseOutSnappy)) { -it / 3 },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 12.dp)
-        ) {
+        // Smooth scroll-linked Floating Live Mini Invoice Preview:
+        // Starts directly from the inline preview card's real coordinates & scale, glides
+        // finger-for-finger to visual top-left (Alignment.TopEnd in RTL), and fades softly away.
+        val (glideProgress, floatingAlpha, showFloating) = floatingState
+        if (showFloating) {
             val floatingA5Template = remember(template) {
                 template.copy(defaultPaperSize = PaperSize.A5)
             }
@@ -1304,7 +1435,33 @@ fun TemplateEditorScreen(
                 color = p.surfaceSolid.copy(alpha = 0.96f),
                 border = BorderStroke(1.2.dp, p.primary.copy(alpha = 0.65f)),
                 modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 12.dp)
                     .width(137.dp)
+                    .graphicsLayer {
+                        val t = glideProgress.coerceIn(0f, 1f)
+                        // Eased optical curve keeps movement silky smooth while tracking scroll directly
+                        val ease = 1f - (1f - t) * (1f - t)
+                        val startScale = if (inlineWidthPx > 1f) {
+                            (inlineWidthPx / floatingTargetWidthPx).coerceIn(1f, 2.3f)
+                        } else 1.4f
+                        val scale = startScale + (1f - startScale) * ease
+
+                        // In RTL, TopEnd visual left edge sits at x = floatingPadLeftPx
+                        val startOffsetX = if (inlineWidthPx > 1f && rootWidthPx > 1f) {
+                            (inlineLeftPx - floatingPadLeftPx)
+                        } else 0f
+                        val startOffsetY = if (inlineWidthPx > 1f) {
+                            (inlineTopPx - floatingPadTopPx).coerceAtLeast(0f)
+                        } else 0f
+
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = startOffsetX * (1f - ease)
+                        translationY = startOffsetY * (1f - ease)
+                        alpha = floatingAlpha
+                    }
                     .shadow(14.dp, RoundedCornerShape(14.dp))
                     .testTag("floating_live_invoice_preview")
             ) {

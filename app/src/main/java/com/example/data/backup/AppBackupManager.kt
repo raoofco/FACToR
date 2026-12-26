@@ -99,6 +99,7 @@ object AppBackupManager {
                     put("unit", s.unit)
                     put("category", s.category)
                     put("description", s.description)
+                    put("barcode", s.barcode)
                     put("sortOrder", s.sortOrder)
                 })
             }
@@ -176,6 +177,7 @@ object AppBackupManager {
                                 unit = obj.optString("unit", "عدد").ifBlank { "عدد" },
                                 category = obj.optString("category", "عمومی").ifBlank { "عمومی" },
                                 description = obj.optString("description", ""),
+                                barcode = obj.optString("barcode", ""),
                                 sortOrder = obj.optInt("sortOrder", i)
                             )
                         )

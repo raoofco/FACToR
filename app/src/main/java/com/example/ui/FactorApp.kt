@@ -94,11 +94,12 @@ import com.example.data.cloud.onGoogleSignInClicked
 import com.example.data.cloud.signOutGoogleAccount
 import com.example.data.model.AppThemeMode
 import com.example.ui.components.AuroraAmbientBackground
+import com.example.ui.components.DockNavDestination
 import com.example.ui.components.EaseOutSnappy
 import com.example.ui.components.ExportFormatPickerSheet
+import com.example.ui.components.FactorBottomDock
 import com.example.ui.components.MorphingIcon
 import com.example.ui.components.SwipeableToastBanner
-import com.example.ui.components.skeuoHorizontalGroove
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InvoicePreviewScreen
 import com.example.ui.screens.InvoicesScreen
@@ -111,18 +112,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private data class NavDestination(
-    val tab: AppTab,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
 private val Destinations = listOf(
-    NavDestination(AppTab.HOME, "نرخ", Icons.Rounded.CurrencyExchange, Icons.Outlined.CurrencyExchange),
-    NavDestination(AppTab.SERVICES, "آیتم‌ها", Icons.Rounded.DesignServices, Icons.Outlined.DesignServices),
-    NavDestination(AppTab.INVOICES, "فاکتور", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
-    NavDestination(AppTab.TEMPLATE, "تنظیمات", Icons.Rounded.Tune, Icons.Outlined.Tune)
+    DockNavDestination(AppTab.HOME, "نرخ", Icons.Rounded.CurrencyExchange, Icons.Outlined.CurrencyExchange),
+    DockNavDestination(AppTab.SERVICES, "آیتم‌ها", Icons.Rounded.DesignServices, Icons.Outlined.DesignServices),
+    DockNavDestination(AppTab.INVOICES, "فاکتور", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
+    DockNavDestination(AppTab.TEMPLATE, "تنظیمات", Icons.Rounded.Tune, Icons.Outlined.Tune)
 )
 
 @Composable
@@ -130,7 +124,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val p = AppTheme.palette
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    // Lazily create CredentialManager only when user taps Google Sign-In (avoids cold-start stall)
+    val credentialManager = remember(context) { lazy(LazyThreadSafetyMode.NONE) { CredentialManager.create(context) } }
 
     val rateState by viewModel.rateState.collectAsStateWithLifecycle()
     val services by viewModel.services.collectAsStateWithLifecycle()
@@ -147,11 +142,13 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val pendingExportTarget by viewModel.pendingExportTarget.collectAsStateWithLifecycle()
     val plusSpinAnimationEnabled by viewModel.plusSpinAnimationEnabled.collectAsStateWithLifecycle()
     val swipeDismissToastEnabled by viewModel.swipeDismissToastEnabled.collectAsStateWithLifecycle()
+    val bottomBarFloating by viewModel.bottomBarFloating.collectAsStateWithLifecycle()
+    val triangularBottomBar by viewModel.triangularBottomBar.collectAsStateWithLifecycle()
+    val liquidGlassMagnifier by viewModel.liquidGlassMagnifier.collectAsStateWithLifecycle()
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
 
     val currentTabState by rememberUpdatedState(activeTab)
     val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
 
     val activeToast = remember { mutableStateOf<Pair<Long, SnackbarEvent>?>(null) }
     val nextToastId = remember { mutableStateOf(1L) }
@@ -183,6 +180,32 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     )
     var pagerScrollJob by remember { mutableStateOf<Job?>(null) }
 
+    // Distance-proportional smooth scroll spec: fast for 1 tab (190ms), smooth & readable for 3 tabs (360ms)
+    val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic, scope, pagerState) {
+        { tab ->
+            val targetIdx = tabs.indexOf(tab).coerceAtLeast(0)
+            val currentIdx = pagerState.currentPage
+            val distance = kotlin.math.abs(targetIdx - currentIdx).coerceAtLeast(1)
+            val durationMs = 115 + distance * 85
+            if (tab != currentTabState) {
+                viewModel.selectTab(tab)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            if (currentIdx != targetIdx || pagerState.currentPageOffsetFraction != 0f) {
+                pagerScrollJob?.cancel()
+                pagerScrollJob = scope.launch {
+                    pagerState.animateScrollToPage(
+                        page = targetIdx,
+                        animationSpec = tween(
+                            durationMillis = durationMs,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     // Keep ViewModel activeTab synced when user settles a swipe gesture
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
@@ -197,36 +220,19 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
             }
     }
 
-    // Also keep pager synced if activeTab changes externally (e.g., ViewModel navigation)
+    // Only react to external programmatic tab changes (skip if a tap scroll is already running)
     LaunchedEffect(activeTab) {
         val targetIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-        if (!isPreviewOpenState && !pagerState.isScrollInProgress && pagerState.currentPage != targetIdx) {
-            pagerScrollJob?.cancel()
+        if (!isPreviewOpenState && !pagerState.isScrollInProgress && pagerScrollJob?.isActive != true && pagerState.currentPage != targetIdx) {
+            val distance = kotlin.math.abs(targetIdx - pagerState.currentPage).coerceAtLeast(1)
             pagerScrollJob = launch {
                 pagerState.animateScrollToPage(
                     page = targetIdx,
-                    animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
-                )
-            }
-        }
-    }
-
-    // Instant, snappy tab selector: updates active tab and glides pager rapidly
-    val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic, scope, pagerState) {
-        { tab ->
-            val targetIdx = tabs.indexOf(tab).coerceAtLeast(0)
-            if (tab != currentTabState) {
-                viewModel.selectTab(tab)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            if (pagerState.currentPage != targetIdx) {
-                pagerScrollJob?.cancel()
-                pagerScrollJob = scope.launch {
-                    pagerState.animateScrollToPage(
-                        page = targetIdx,
-                        animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
+                    animationSpec = tween(
+                        durationMillis = 115 + distance * 85,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
                     )
-                }
+                )
             }
         }
     }
@@ -259,10 +265,14 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                     },
                     bottomBar = {
                         if (!useRail) {
-                            ThemeAwareBottomDock(
+                            FactorBottomDock(
+                                destinations = Destinations,
                                 activeTab = activeTab,
                                 cartCount = cartCount,
                                 usePersianDigits = template.usePersianDigits,
+                                floating = bottomBarFloating,
+                                triangular = triangularBottomBar,
+                                liquidGlassMagnifier = liquidGlassMagnifier,
                                 indicatorPosition = {
                                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
@@ -344,6 +354,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onAddServiceToCart = { viewModel.addServiceToDraft(it) },
                                         onOpenInvoices = { selectTabSnappy(AppTab.INVOICES) },
                                         onOpenServices = { selectTabSnappy(AppTab.SERVICES) },
+                                        onScanBarcodeToCart = viewModel::addServiceByBarcode,
                                         plusSpinAnimationEnabled = plusSpinAnimationEnabled
                                     )
 
@@ -396,6 +407,12 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSetPlusSpinAnimation = viewModel::setPlusSpinAnimationEnabled,
                                         swipeDismissToastEnabled = swipeDismissToastEnabled,
                                         onSetSwipeDismissToast = viewModel::setSwipeDismissToastEnabled,
+                                        bottomBarFloating = bottomBarFloating,
+                                        onSetBottomBarFloating = viewModel::setBottomBarFloating,
+                                        triangularBottomBar = triangularBottomBar,
+                                        onSetTriangularBottomBar = viewModel::setTriangularBottomBar,
+                                        liquidGlassMagnifier = liquidGlassMagnifier,
+                                        onSetLiquidGlassMagnifier = viewModel::setLiquidGlassMagnifier,
                                         onSaveGithubRepoUrl = viewModel::saveGithubRepoUrl,
                                         onCheckForUpdate = viewModel::checkForGithubUpdate,
                                         onBuildBackupJson = viewModel::buildBackupJson,
@@ -404,7 +421,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                             viewModel.setAuthBusy(true)
                                             onGoogleSignInClicked(
                                                 context = context,
-                                                credentialManager = credentialManager,
+                                                credentialManager = credentialManager.value,
                                                 scope = scope,
                                                 onAuthSuccess = {
                                                     viewModel.setAuthBusy(false)
@@ -422,7 +439,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSignOutGoogle = {
                                             viewModel.prepareForSignOut()
                                             signOutGoogleAccount(
-                                                credentialManager = credentialManager,
+                                                credentialManager = credentialManager.value,
                                                 scope = scope,
                                                 onComplete = { viewModel.onAuthSignedOut() }
                                             )
@@ -481,178 +498,3 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     }
 }
 
-/**
- * Distinct bottom navigation bar with Ease-Out gliding indicator, morphing icons,
- * and instant snappy tab selection.
- */
-@Composable
-private fun ThemeAwareBottomDock(
-    activeTab: AppTab,
-    cartCount: Int,
-    usePersianDigits: Boolean,
-    indicatorPosition: () -> Float,
-    onSelectTab: (AppTab) -> Unit
-) {
-    val p = AppTheme.palette
-    val density = LocalDensity.current
-
-    val isFloating = p.mode != AppThemeMode.BINANCE && p.mode != AppThemeMode.RUST
-    val outerPadH = when (p.mode) {
-        AppThemeMode.SOFT_GLASS -> 16.dp
-        AppThemeMode.FLUTTER, AppThemeMode.REACT -> 10.dp
-        else -> 0.dp
-    }
-    val outerPadV = if (isFloating) 8.dp else 0.dp
-    val dockShape = remember(p.dockRadius) { RoundedCornerShape(p.dockRadius) }
-    val pillShape = remember(p.mode) {
-        when (p.mode) {
-            AppThemeMode.BINANCE, AppThemeMode.RUST -> RoundedCornerShape(10.dp)
-            AppThemeMode.SOFT_GLASS, AppThemeMode.FLUTTER, AppThemeMode.REACT -> CircleShape
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { if (!isFloating) it.background(p.dockBackground).skeuoHorizontalGroove() else it }
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = outerPadH, vertical = outerPadV)
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (!isFloating) 60.dp else 64.dp)
-                .let { base ->
-                    if (isFloating) {
-                        base
-                            .clip(dockShape)
-                            .let { d ->
-                                if (p.isGlass) d.background(p.glassSurfaceBrush, dockShape)
-                                else d.background(p.dockBackground, dockShape)
-                            }
-                            .border(
-                                1.dp,
-                                if (p.isGlass) p.cardBorderBrush else androidx.compose.ui.graphics.SolidColor(p.border),
-                                dockShape
-                            )
-                            .padding(5.dp)
-                    } else {
-                        base.padding(horizontal = 4.dp, vertical = 4.dp)
-                    }
-                }
-        ) {
-            val itemWidth = maxWidth / Destinations.size
-
-            // Active gliding indicator tracks pager drag 1:1 in real time
-            if (!isFloating) {
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .fillMaxHeight()
-                        .offset {
-                            val wPx = with(density) { itemWidth.toPx() }
-                            IntOffset((indicatorPosition() * wPx).roundToInt(), 0)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
-                        .clip(pillShape)
-                        .background(p.navIndicator, pillShape)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .fillMaxHeight()
-                        .offset {
-                            val wPx = with(density) { itemWidth.toPx() }
-                            IntOffset((indicatorPosition() * wPx).roundToInt(), 0)
-                        }
-                        .clip(pillShape)
-                        .background(p.navIndicator, pillShape)
-                        .let {
-                            if (p.isGlass) it.border(1.dp, p.primary.copy(alpha = 0.55f), pillShape)
-                            else it
-                        }
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                Destinations.forEach { dest ->
-                    val selected = activeTab == dest.tab
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val pressed by interactionSource.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.92f else 1f,
-                        animationSpec = spring(stiffness = 850f, dampingRatio = 0.7f),
-                        label = "dock_item_scale"
-                    )
-                    val activeTint = p.primary
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) activeTint else p.textSecondary,
-                        animationSpec = tween(80, easing = EaseOutSnappy),
-                        label = "dock_tint"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .minimumInteractiveComponentSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .clip(pillShape)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null
-                            ) { onSelectTab(dest.tab) }
-                            .testTag("nav_${dest.tab.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            if (dest.tab == AppTab.INVOICES && cartCount > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = p.danger,
-                                            contentColor = Color.White
-                                        ) {
-                                            Text(
-                                                Formatters.formatNumber(cartCount, usePersianDigits),
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                ) {
-                                    MorphingIcon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label,
-                                        tint = tint,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-                            } else {
-                                MorphingIcon(
-                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = dest.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                            Text(
-                                text = dest.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tint,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

@@ -39,6 +39,9 @@ class SettingsStore(private val context: Context) {
         val DONATE_URL = stringPreferencesKey("donate_url")
         val PLUS_SPIN_ANIMATION = booleanPreferencesKey("pref_plus_spin_animation")
         val SWIPE_DISMISS_TOAST = booleanPreferencesKey("pref_swipe_dismiss_toast")
+        val BOTTOM_BAR_FLOATING = booleanPreferencesKey("pref_bottom_bar_floating")
+        val TRIANGULAR_BOTTOM_BAR = booleanPreferencesKey("pref_triangular_bottom_bar")
+        val LIQUID_GLASS_MAGNIFIER = booleanPreferencesKey("pref_liquid_glass_magnifier")
         val CUSTOM_CATEGORIES = stringPreferencesKey("pref_custom_categories_joined")
         val PUBLIC_CLEAN_V1 = booleanPreferencesKey("pref_public_clean_v1")
 
@@ -119,6 +122,15 @@ class SettingsStore(private val context: Context) {
     }
     val swipeDismissToastFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.SWIPE_DISMISS_TOAST] ?: true
+    }
+    val bottomBarFloatingFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.BOTTOM_BAR_FLOATING] ?: true
+    }
+    val triangularBottomBarFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.TRIANGULAR_BOTTOM_BAR] ?: false
+    }
+    val liquidGlassMagnifierFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.LIQUID_GLASS_MAGNIFIER] ?: true
     }
     val customCategoriesFlow: Flow<List<String>> = context.dataStore.data.map { p ->
         p[Keys.CUSTOM_CATEGORIES]
@@ -211,6 +223,24 @@ class SettingsStore(private val context: Context) {
     suspend fun setSwipeDismissToastEnabled(enabled: Boolean) {
         context.dataStore.edit { p ->
             p[Keys.SWIPE_DISMISS_TOAST] = enabled
+        }
+    }
+
+    suspend fun setBottomBarFloating(floating: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.BOTTOM_BAR_FLOATING] = floating
+        }
+    }
+
+    suspend fun setTriangularBottomBar(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.TRIANGULAR_BOTTOM_BAR] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassMagnifier(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.LIQUID_GLASS_MAGNIFIER] = enabled
         }
     }
 

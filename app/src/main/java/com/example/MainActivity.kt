@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by vm.appThemeMode.collectAsStateWithLifecycle()
             val bgArgb = paletteForMode(themeMode).background.toArgb()
 
-            SideEffect {
+            LaunchedEffect(bgArgb) {
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.dark(bgArgb),
                     navigationBarStyle = SystemBarStyle.dark(bgArgb)

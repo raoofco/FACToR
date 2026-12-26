@@ -127,45 +127,45 @@ val BinancePalette = AppThemePalette(
 )
 
 /**
- * Layered pastel SoftGlass dark frosted aesthetic with luminous diagonal rims
- * and softly drifting iridescent ambient light fields.
+ * Liquid Glass dark refractive aesthetic with crisp specular rims,
+ * translucent liquid frosted cards, and subtle ambient light fields.
  */
 val SoftGlassPalette = AppThemePalette(
     mode = AppThemeMode.SOFT_GLASS,
-    background = Color(0xFF0C1120),
-    surface = Color(0x2EEDF2FF),
-    surfaceSolid = Color(0xEE182136),
-    surfaceElevated = Color(0x3DFFFFFF),
-    surfaceHigher = Color(0x4FFFFFFF),
-    well = Color(0x420A1022),
-    dockBackground = Color(0x4D1E2942),
-    border = Color(0x42E2ECFF),
-    cardBorderTop = Color(0x99FFFFFF),
-    cardBorderBottom = Color(0x52B4D2FF),
+    background = Color(0xFF0A101C),
+    surface = Color(0x28F2F6FF),
+    surfaceSolid = Color(0xF0151F33),
+    surfaceElevated = Color(0x3DF4F8FF),
+    surfaceHigher = Color(0x52FFFFFF),
+    well = Color(0x47070D19),
+    dockBackground = Color(0x5E19243A),
+    border = Color(0x57E8F1FF),
+    cardBorderTop = Color(0xCCFFFFFF),
+    cardBorderBottom = Color(0x66A7CCFF),
     primary = Color(0xFFFCD535),
     primaryEnd = Color(0xFFF0B90B),
     onPrimary = Color(0xFF14161D),
     secondary = Color(0xFFFDE68A),
-    accentContainer = Color(0x33FCD535),
-    navIndicator = Color(0x38FCD535),
+    accentContainer = Color(0x36FCD535),
+    navIndicator = Color(0x40FFFFFF),
     positive = Color(0xFF6EE7B7),
     positiveContainer = Color(0x3310B981),
     danger = Color(0xFFFDA4AF),
     dangerContainer = Color(0x33F43F5E),
     gold = Color(0xFFFCD535),
     textPrimary = Color(0xFFF8FAFF),
-    textSecondary = Color(0xFFD5DEF2),
-    textTertiary = Color(0xFF9FB0D0),
-    cardRadius = 24.dp,
+    textSecondary = Color(0xFFD8E2F5),
+    textTertiary = Color(0xFFA2B3D4),
+    cardRadius = 26.dp,
     buttonRadius = 22.dp,
-    dockRadius = 32.dp,
+    dockRadius = 34.dp,
     wellRadius = 16.dp,
     isGlass = true,
     showAmbientOrbs = true,
-    orbColor1 = Color(0xFF7CC4FF),
-    orbColor2 = Color(0xFFB497FF),
+    orbColor1 = Color(0xFF75C6FF),
+    orbColor2 = Color(0xFFB394FF),
     orbColor3 = Color(0xFFFDE68A),
-    orbColor4 = Color(0xFF6EE7B7)
+    orbColor4 = Color(0xFF5EEAD4)
 )
 
 /**

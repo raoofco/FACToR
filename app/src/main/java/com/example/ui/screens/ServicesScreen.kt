@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,7 +79,9 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
+import com.example.ui.components.BarcodeScannerDialog
 import com.example.ui.components.CategoryManagerBottomSheet
+import com.example.ui.components.FactorOutlinedTextField
 import com.example.ui.components.EmptyInvoiceArtwork
 import com.example.ui.components.LuxuryAddServiceKey
 import com.example.ui.components.OledCard
@@ -129,7 +132,8 @@ fun ServicesScreen(
             val matchCat = selectedCategory == "همه" || s.category == selectedCategory
             val q = query.trim()
             val matchQ = q.isEmpty() || s.name.contains(q, true) ||
-                s.description.contains(q, true) || s.category.contains(q, true)
+                s.description.contains(q, true) || s.category.contains(q, true) ||
+                s.barcode.contains(q, true)
             matchCat && matchQ
         }
     }
@@ -256,7 +260,7 @@ fun ServicesScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text("جستجوی آیتم یا دسته‌بندی...", color = p.textTertiary) },
@@ -414,6 +418,27 @@ fun ServicesScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    if (service.barcode.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.QrCodeScanner,
+                                                contentDescription = "بارکد آیتم",
+                                                tint = p.textTertiary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = service.barcode,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = p.textTertiary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
 
                                 LuxuryAddServiceKey(
@@ -568,6 +593,8 @@ private fun ServiceEditorBottomSheet(
     var category by remember { mutableStateOf(initial?.category ?: existingCategories.firstOrNull().orEmpty()) }
     var localCustomCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
+    var barcode by remember { mutableStateOf(initial?.barcode.orEmpty()) }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
 
     var categoryManuallyEdited by remember { mutableStateOf(initial != null) }
     var unitManuallyEdited by remember { mutableStateOf(initial != null) }
@@ -730,7 +757,7 @@ private fun ServiceEditorBottomSheet(
                 )
             }
 
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = name,
                 onValueChange = { next ->
                     name = next
@@ -791,7 +818,7 @@ private fun ServiceEditorBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = usdText,
                     onValueChange = { raw ->
                         val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = true)
@@ -811,7 +838,7 @@ private fun ServiceEditorBottomSheet(
                         .weight(0.58f)
                         .testTag("service_usd_input")
                 )
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = unit,
                     onValueChange = {
                         unit = it
@@ -825,7 +852,7 @@ private fun ServiceEditorBottomSheet(
                 )
             }
 
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = tomanText,
                 onValueChange = { raw ->
                     val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = false)
@@ -888,7 +915,7 @@ private fun ServiceEditorBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = category,
                     onValueChange = {
                         category = it
@@ -1009,7 +1036,7 @@ private fun ServiceEditorBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = newCategoryDraft,
                         onValueChange = { newCategoryDraft = it },
                         label = { Text("نام دسته‌بندی جدید") },
@@ -1040,7 +1067,57 @@ private fun ServiceEditorBottomSheet(
                 }
             }
 
-            OutlinedTextField(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FactorOutlinedTextField(
+                    value = barcode,
+                    onValueChange = { barcode = it },
+                    label = { Text("بارکد آیتم (اختیاری)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("service_barcode_input")
+                )
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showBarcodeScanner = true
+                    },
+                    shape = RoundedCornerShape(p.wellRadius),
+                    color = p.accentContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, p.primary.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .height(56.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("scan_item_barcode_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCodeScanner,
+                            contentDescription = "اسکن بارکد آیتم",
+                            tint = p.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "اسکن",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.primary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+
+            FactorOutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
                 label = { Text("توضیحات کوتاه (اختیاری)") },
@@ -1063,6 +1140,7 @@ private fun ServiceEditorBottomSheet(
                             unit = unit.trim().ifBlank { "عدد" },
                             category = category.trim().ifBlank { "عمومی" },
                             description = description.trim(),
+                            barcode = barcode.trim(),
                             sortOrder = initial?.sortOrder ?: 0,
                             createdAt = initial?.createdAt ?: System.currentTimeMillis()
                         )
@@ -1072,6 +1150,20 @@ private fun ServiceEditorBottomSheet(
                 testTag = "save_service_button"
             )
         }
+    }
+
+    if (showBarcodeScanner) {
+        BarcodeScannerDialog(
+            title = "اسکن بارکد آیتم",
+            subtitle = "بارکد یا QR کد محصول را روبه‌روی دوربین بگیرید",
+            continuous = false,
+            usePersianDigits = useFa,
+            onBarcodeScanned = { code ->
+                barcode = code.trim()
+                showBarcodeScanner = false
+            },
+            onDismiss = { showBarcodeScanner = false }
+        )
     }
 
     renameTargetCategory?.let { oldCat ->
@@ -1086,7 +1178,7 @@ private fun ServiceEditorBottomSheet(
                         color = p.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = renameDraftText,
                         onValueChange = { renameDraftText = it },
                         label = { Text("نام جدید دسته") },

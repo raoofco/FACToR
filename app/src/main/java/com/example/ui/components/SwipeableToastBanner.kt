@@ -68,9 +68,9 @@ fun SwipeableToastBanner(
     val fadeRangePx = with(density) { 160.dp.toPx() }
 
     LaunchedEffect(toastId) {
-        alpha.animateTo(1f, tween(75, easing = EaseOutSnappy))
+        alpha.animateTo(1f, tween(20))
         delay(3000L)
-        alpha.animateTo(0f, tween(75, easing = EaseOutSnappy))
+        alpha.animateTo(0f, tween(20))
         onDismiss()
     }
 

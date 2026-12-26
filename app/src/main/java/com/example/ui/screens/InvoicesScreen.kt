@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.FactorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -312,7 +313,7 @@ fun InvoicesScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = draft.customJalaliDate,
                                         onValueChange = { v ->
                                             val clean = Formatters.toLatinDigits(v)
@@ -377,7 +378,7 @@ fun InvoicesScreen(
                                     modifier = Modifier.padding(top = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = draft.customerName,
                                         onValueChange = { v -> onUpdateDraftMeta { it.copy(customerName = v) } },
                                         label = { Text("نام مشتری یا شرکت") },
@@ -392,7 +393,7 @@ fun InvoicesScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        OutlinedTextField(
+                                        FactorOutlinedTextField(
                                             value = draft.customerPhone,
                                             onValueChange = { v -> onUpdateDraftMeta { it.copy(customerPhone = v) } },
                                             label = { Text("شماره تماس") },
@@ -402,7 +403,7 @@ fun InvoicesScreen(
                                             colors = oledTextFieldColors(),
                                             modifier = Modifier.weight(1f)
                                         )
-                                        OutlinedTextField(
+                                        FactorOutlinedTextField(
                                             value = draft.customerAddress,
                                             onValueChange = { v -> onUpdateDraftMeta { it.copy(customerAddress = v) } },
                                             label = { Text("آدرس") },
@@ -570,7 +571,7 @@ fun InvoicesScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = discPctText,
                                         onValueChange = { v ->
                                             val clean = Formatters.sanitizeNumberInput(v, allowDecimal = true)
@@ -584,7 +585,7 @@ fun InvoicesScreen(
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = taxText,
                                         onValueChange = { v ->
                                             val clean = Formatters.sanitizeNumberInput(v, allowDecimal = true)
@@ -605,7 +606,7 @@ fun InvoicesScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
-                                OutlinedTextField(
+                                FactorOutlinedTextField(
                                     value = draft.notes,
                                     onValueChange = { v -> onUpdateDraftMeta { it.copy(notes = v) } },
                                     label = { Text("توضیحات اختصاصی این فاکتور (اختیاری)") },
@@ -1112,7 +1113,7 @@ private fun CustomItemBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("افزودن آیتم دلخواه", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("عنوان آیتم") },
@@ -1128,7 +1129,7 @@ private fun CustomItemBottomSheet(
                 labelProvider = { if (it == 0) "مبنای دلاری ($)" else "مبنای تومانی ثابت" }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = usdText,
                     onValueChange = { raw ->
                         val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = true)
@@ -1147,7 +1148,7 @@ private fun CustomItemBottomSheet(
                     colors = oledTextFieldColors(),
                     modifier = Modifier.weight(1.4f)
                 )
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = qtyText,
                     onValueChange = { qtyText = Formatters.sanitizeNumberInput(it) },
                     label = { Text("تعداد") },
@@ -1158,7 +1159,7 @@ private fun CustomItemBottomSheet(
                     modifier = Modifier.weight(0.6f)
                 )
             }
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = tomanText,
                 onValueChange = { raw ->
                     val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = false)
@@ -1185,7 +1186,7 @@ private fun CustomItemBottomSheet(
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = unit,
                 onValueChange = { unit = it },
                 label = { Text("واحد (عدد، ساعت، پروژه...)") },
@@ -1194,7 +1195,7 @@ private fun CustomItemBottomSheet(
                 colors = oledTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = desc,
                 onValueChange = { desc = it },
                 label = { Text("توضیحات (اختیاری)") },

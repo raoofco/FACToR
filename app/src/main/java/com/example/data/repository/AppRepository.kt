@@ -95,6 +95,12 @@ class AppRepository(
 
     suspend fun deleteService(service: ServiceEntity) = serviceDao.delete(service)
 
+    suspend fun findServiceByBarcode(code: String): ServiceEntity? {
+        val clean = code.trim()
+        if (clean.isEmpty()) return null
+        return serviceDao.findByBarcode(clean)
+    }
+
     suspend fun saveInvoice(invoice: InvoiceEntity, items: List<InvoiceItemEntity>, incrementCounter: Boolean): Long {
         val savedId = invoiceDao.saveInvoiceWithItems(invoice, items)
         if (incrementCounter) {

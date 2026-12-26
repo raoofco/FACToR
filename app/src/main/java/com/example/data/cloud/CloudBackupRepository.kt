@@ -188,6 +188,7 @@ class CloudBackupRepository(private val db: FirebaseFirestore) {
                     "unit" to s.unit,
                     "category" to s.category,
                     "description" to s.description,
+                    "barcode" to s.barcode,
                     "sortOrder" to idx
                 )
             }
@@ -360,6 +361,7 @@ class CloudBackupRepository(private val db: FirebaseFirestore) {
                     unit = (item["unit"] as? String)?.ifBlank { "عدد" } ?: "عدد",
                     category = (item["category"] as? String)?.ifBlank { "عمومی" } ?: "عمومی",
                     description = item["description"] as? String ?: "",
+                    barcode = item["barcode"] as? String ?: "",
                     sortOrder = (item["sortOrder"] as? Number)?.toInt() ?: idx
                 )
             }

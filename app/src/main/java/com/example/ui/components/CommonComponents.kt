@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -146,85 +147,48 @@ fun AuroraAmbientBackground(modifier: Modifier = Modifier) {
         return
     }
 
-    val transition = rememberInfiniteTransition(label = "glass_ambient")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 20000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "glass_phase"
-    )
-
-    Canvas(
+    // Cached static ambient Liquid Glass light fields eliminate idle GPU/CPU frame churn
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(p.background)
-    ) {
-        val w = size.width
-        val h = size.height
-        val s1 = sin(phase)
-        val c1 = cos(phase)
-        val s2 = sin(phase * 0.7f + 1.4f)
-        val c2 = cos(phase * 0.7f + 1.4f)
-
-        val s3 = sin(phase * 0.55f + 3.1f)
-        val c3 = cos(phase * 0.55f + 3.1f)
-
-        val orb1 = Offset(w * (0.82f + 0.10f * c1), h * (0.12f + 0.08f * s1))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(p.orbColor1.copy(alpha = 0.34f), Color.Transparent),
-                center = orb1,
-                radius = w * 0.85f
-            ),
-            radius = w * 0.85f,
-            center = orb1
-        )
-
-        val orb2 = Offset(w * (0.14f + 0.14f * s2), h * (0.34f + 0.11f * c2))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(p.orbColor2.copy(alpha = 0.32f), Color.Transparent),
-                center = orb2,
-                radius = w * 0.90f
-            ),
-            radius = w * 0.90f,
-            center = orb2
-        )
-
-        val orb3 = Offset(w * (0.76f - 0.14f * s1), h * (0.64f + 0.09f * c3))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(p.orbColor3.copy(alpha = 0.24f), Color.Transparent),
-                center = orb3,
-                radius = w * 0.78f
-            ),
-            radius = w * 0.78f,
-            center = orb3
-        )
-
-        if (p.orbColor4 != Color.Transparent) {
-            val orb4 = Offset(w * (0.28f + 0.16f * c3), h * (0.88f - 0.06f * s2))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(p.orbColor4.copy(alpha = 0.22f), Color.Transparent),
-                    center = orb4,
-                    radius = w * 0.76f
-                ),
-                radius = w * 0.76f,
-                center = orb4
-            )
-        }
-
-        // Soft upper atmospheric veil so frosted cards catch light evenly
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0x1AE6EEFF), Color.Transparent, Color(0x120B1220))
-            )
-        )
-    }
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val orb1 = Brush.radialGradient(
+                    colors = listOf(p.orbColor1.copy(alpha = 0.30f), Color.Transparent),
+                    center = Offset(w * 0.85f, h * 0.14f),
+                    radius = w * 0.82f
+                )
+                val orb2 = Brush.radialGradient(
+                    colors = listOf(p.orbColor2.copy(alpha = 0.28f), Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.34f),
+                    radius = w * 0.86f
+                )
+                val orb3 = Brush.radialGradient(
+                    colors = listOf(p.orbColor3.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset(w * 0.78f, h * 0.68f),
+                    radius = w * 0.74f
+                )
+                val orb4 = if (p.orbColor4 != Color.Transparent) {
+                    Brush.radialGradient(
+                        colors = listOf(p.orbColor4.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(w * 0.25f, h * 0.88f),
+                        radius = w * 0.72f
+                    )
+                } else null
+                val veil = Brush.verticalGradient(
+                    colors = listOf(Color(0x1AE6EEFF), Color.Transparent, Color(0x120B1220))
+                )
+                onDrawBehind {
+                    drawRect(p.background)
+                    drawRect(orb1)
+                    drawRect(orb2)
+                    drawRect(orb3)
+                    if (orb4 != null) drawRect(orb4)
+                    drawRect(veil)
+                }
+            }
+    )
 }
 
 /**

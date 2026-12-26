@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -51,10 +52,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.example.ui.components.FactorOutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +88,8 @@ import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.ServiceEntity
 import com.example.ui.components.AnimatedPriceText
+import com.example.ui.components.BarcodeScanFeedback
+import com.example.ui.components.BarcodeScannerDialog
 import com.example.ui.components.EaseOutSnappy
 import com.example.ui.components.LuxuryAddServiceKey
 import com.example.ui.components.MorphingIcon
@@ -96,6 +101,7 @@ import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.UbuntuFamily
 import com.example.util.Formatters
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -110,6 +116,7 @@ fun HomeScreen(
     onAddServiceToCart: (ServiceEntity) -> Unit,
     onOpenInvoices: () -> Unit,
     onOpenServices: () -> Unit,
+    onScanBarcodeToCart: (String, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     plusSpinAnimationEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -117,7 +124,16 @@ fun HomeScreen(
     val useFa = template.usePersianDigits
     val haptic = LocalHapticFeedback.current
     var showManualDialog by remember { mutableStateOf(false) }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
+    var scanFeedback by remember { mutableStateOf<BarcodeScanFeedback?>(null) }
     var converterUsdText by remember { mutableStateOf("100") }
+
+    LaunchedEffect(scanFeedback) {
+        if (scanFeedback != null) {
+            delay(3000L)
+            scanFeedback = null
+        }
+    }
 
     val convertedQuickToman = remember(converterUsdText, rateState.activeRateToman, template.roundingMode) {
         val usd = Formatters.parseDouble(converterUsdText) ?: 0.0
@@ -163,56 +179,100 @@ fun HomeScreen(
                     }
                 }
 
-                // Cart Shortcut
-                val cartInteraction = remember { MutableInteractionSource() }
-                val cartPressed by cartInteraction.collectIsPressedAsState()
-                val cartOffset by animateDpAsState(
-                    targetValue = if (cartPressed) 1.5.dp else 0.dp,
-                    animationSpec = spring(stiffness = 900f),
-                    label = "cart_key_press"
-                )
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .offset(y = cartOffset)
-                        .clip(RoundedCornerShape(p.buttonRadius))
-                        .background(if (cartCount > 0) p.accentContainer else p.surface)
-                        .border(
-                            1.dp,
-                            if (cartCount > 0) p.primary.copy(alpha = 0.65f) else p.border,
-                            RoundedCornerShape(p.buttonRadius)
-                        )
-                        .clickable(
-                            interactionSource = cartInteraction,
-                            indication = null
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenInvoices()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .testTag("home_cart_shortcut")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Quick Barcode / QR Scanner button (adds matching item straight to current invoice)
+                    val scanInteraction = remember { MutableInteractionSource() }
+                    val scanPressed by scanInteraction.collectIsPressedAsState()
+                    val scanOffset by animateDpAsState(
+                        targetValue = if (scanPressed) 1.5.dp else 0.dp,
+                        animationSpec = spring(stiffness = 900f),
+                        label = "scan_key_press"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .offset(y = scanOffset)
+                            .clip(RoundedCornerShape(p.buttonRadius))
+                            .background(p.accentContainer)
+                            .border(
+                                1.dp,
+                                p.primary.copy(alpha = 0.65f),
+                                RoundedCornerShape(p.buttonRadius)
+                            )
+                            .clickable(
+                                interactionSource = scanInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scanFeedback = null
+                                showBarcodeScanner = true
+                            }
+                            .testTag("home_barcode_scanner_button"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            contentDescription = "فاکتور جاری",
-                            tint = if (cartCount > 0) p.primary else p.textSecondary,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Rounded.QrCodeScanner,
+                            contentDescription = "اسکن بارکد و افزودن به فاکتور",
+                            tint = p.primary,
+                            modifier = Modifier.size(21.dp)
                         )
-                        Text(
-                            text = if (cartCount > 0) {
-                                "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
-                            } else {
-                                "فاکتور جدید"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (cartCount > 0) p.primary else p.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                    }
+
+                    // Cart Shortcut
+                    val cartInteraction = remember { MutableInteractionSource() }
+                    val cartPressed by cartInteraction.collectIsPressedAsState()
+                    val cartOffset by animateDpAsState(
+                        targetValue = if (cartPressed) 1.5.dp else 0.dp,
+                        animationSpec = spring(stiffness = 900f),
+                        label = "cart_key_press"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .offset(y = cartOffset)
+                            .clip(RoundedCornerShape(p.buttonRadius))
+                            .background(if (cartCount > 0) p.accentContainer else p.surface)
+                            .border(
+                                1.dp,
+                                if (cartCount > 0) p.primary.copy(alpha = 0.65f) else p.border,
+                                RoundedCornerShape(p.buttonRadius)
+                            )
+                            .clickable(
+                                interactionSource = cartInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenInvoices()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("home_cart_shortcut")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                contentDescription = "فاکتور جاری",
+                                tint = if (cartCount > 0) p.primary else p.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (cartCount > 0) {
+                                    "فاکتور (${Formatters.formatNumber(cartCount, useFa)})"
+                                } else {
+                                    "فاکتور جدید"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (cartCount > 0) p.primary else p.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -298,7 +358,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
+                    FactorOutlinedTextField(
                         value = converterUsdText,
                         onValueChange = { converterUsdText = Formatters.sanitizeNumberInput(it, allowDecimal = true) },
                         label = { Text("مبلغ (دلار)") },
@@ -501,6 +561,35 @@ fun HomeScreen(
             onConfirm = { newRate ->
                 onSetManualRate(newRate)
                 showManualDialog = false
+            }
+        )
+    }
+
+    if (showBarcodeScanner) {
+        BarcodeScannerDialog(
+            title = "اسکن سریع برای فاکتور",
+            subtitle = "بارکد یا QR کد آیتم را روبه‌روی دوربین بگیرید",
+            continuous = true,
+            cartCount = cartCount,
+            usePersianDigits = useFa,
+            scanFeedback = scanFeedback,
+            onOpenInvoices = {
+                showBarcodeScanner = false
+                scanFeedback = null
+                onOpenInvoices()
+            },
+            onBarcodeScanned = { code ->
+                onScanBarcodeToCart(code) { found, message ->
+                    scanFeedback = BarcodeScanFeedback(
+                        message = message,
+                        isSuccess = found,
+                        scannedCode = code
+                    )
+                }
+            },
+            onDismiss = {
+                showBarcodeScanner = false
+                scanFeedback = null
             }
         )
     }
@@ -905,7 +994,7 @@ private fun ManualRateBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            OutlinedTextField(
+            FactorOutlinedTextField(
                 value = rateText,
                 onValueChange = { rateText = Formatters.sanitizeNumberInput(it) },
                 label = { Text("قیمت هر ۱ دلار به تومان") },

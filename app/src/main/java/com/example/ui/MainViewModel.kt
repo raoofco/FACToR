@@ -36,6 +36,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -194,6 +195,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val swipeDismissToastEnabled: StateFlow<Boolean> = settingsStore.swipeDismissToastFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val bottomBarFloating: StateFlow<Boolean> = settingsStore.bottomBarFloatingFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val triangularBottomBar: StateFlow<Boolean> = settingsStore.triangularBottomBarFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val liquidGlassMagnifier: StateFlow<Boolean> = settingsStore.liquidGlassMagnifierFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val customCategories: StateFlow<List<String>> = settingsStore.customCategoriesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -207,35 +217,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        viewModelScope.launch {
-            _appThemeMode.value = repository.appThemeMode.first()
-            _githubRepoUrl.value = repository.githubRepoUrl.first()
-            val davUrl = settingsStore.webDavUrlFlow.first()
-            val davUser = settingsStore.webDavUsernameFlow.first()
-            val davSavePass = settingsStore.webDavSavePasswordFlow.first()
-            val davPass = settingsStore.webDavPasswordFlow.first()
-            val donateUrl = settingsStore.donateUrlFlow.first()
-            _cloudState.update {
-                it.copy(
-                    webDavUrl = davUrl,
-                    webDavUsername = davUser,
-                    webDavPassword = davPass,
-                    saveWebDavPassword = davSavePass,
-                    donateUrl = donateUrl
-                )
-            }
-            val initialRate = repository.rateState.first()
-            repository.upgradeDefaultServicesIfNeeded(initialRate.activeRateToman)
-            val tpl = repository.template.first()
+        viewModelScope.launch(Dispatchers.IO) {
+            val themeDef = async { repository.appThemeMode.first() }
+            val repoDef = async { repository.githubRepoUrl.first() }
+            val rateDef = async { repository.rateState.first() }
+            val tplDef = async { repository.template.first() }
+            val davUrlDef = async { settingsStore.webDavUrlFlow.first() }
+            val davUserDef = async { settingsStore.webDavUsernameFlow.first() }
+            val davSavePassDef = async { settingsStore.webDavSavePasswordFlow.first() }
+            val davPassDef = async { settingsStore.webDavPasswordFlow.first() }
+            val donateDef = async { settingsStore.donateUrlFlow.first() }
+
+            _appThemeMode.value = themeDef.await()
+            _githubRepoUrl.value = repoDef.await()
+            val tpl = tplDef.await()
             _template.value = tpl
             _templateResetVersion.update { it + 1 }
             _draft.update { it.copy(paperSize = tpl.defaultPaperSize, taxPercent = tpl.defaultTaxPercent) }
 
+            val initialRate = rateDef.await()
+            repository.upgradeDefaultServicesIfNeeded(initialRate.activeRateToman)
+
+            _cloudState.update {
+                it.copy(
+                    webDavUrl = davUrlDef.await(),
+                    webDavUsername = davUserDef.await(),
+                    saveWebDavPassword = davSavePassDef.await(),
+                    webDavPassword = davPassDef.await(),
+                    donateUrl = donateDef.await()
+                )
+            }
+
+            // Defer non-critical network & Firebase Auth initialization until after first frames settle
+            delay(280L)
+            setupAuthObserver()
             if (initialRate.autoFetchOnStart) {
                 refreshRateFromTgju(silentOnError = true)
             }
         }
-        setupAuthObserver()
     }
 
     private fun setupAuthObserver() {
@@ -389,6 +408,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSwipeDismissToastEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setSwipeDismissToastEnabled(enabled)
+        }
+    }
+
+    fun setBottomBarFloating(floating: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setBottomBarFloating(floating)
+        }
+    }
+
+    fun setTriangularBottomBar(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setTriangularBottomBar(enabled)
+        }
+    }
+
+    fun setLiquidGlassMagnifier(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setLiquidGlassMagnifier(enabled)
         }
     }
 
@@ -735,6 +772,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
             )
+        }
+    }
+
+    fun addServiceByBarcode(rawCode: String, onResult: (found: Boolean, message: String) -> Unit) {
+        val clean = rawCode.trim()
+        if (clean.isEmpty()) {
+            onResult(false, "کد بارکد نامعتبر است")
+            return
+        }
+        viewModelScope.launch {
+            val latin = Formatters.toLatinDigits(clean)
+            val found = repository.findServiceByBarcode(clean)
+                ?: if (latin != clean) repository.findServiceByBarcode(latin) else null
+            if (found != null) {
+                addServiceToDraft(found, navigateToast = false)
+                onResult(true, "«${found.name}» به فاکتور اضافه شد")
+            } else {
+                onResult(false, "آیتم موجود نیست")
+            }
         }
     }
 

@@ -159,7 +159,7 @@ class ExampleUnitTest {
     @Test
     fun appBackupManager_roundTripsServicesAndSettings() {
         val services = listOf(
-            com.example.data.model.ServiceEntity(name = "آیتم ۱", usdPrice = 10.0, unit = "مورد", category = "تست"),
+            com.example.data.model.ServiceEntity(name = "آیتم ۱", usdPrice = 10.0, unit = "مورد", category = "تست", barcode = "6260123456789"),
             com.example.data.model.ServiceEntity(name = "آیتم ۲", usdPrice = 25.5, unit = "ساعت", category = "تست"),
             com.example.data.model.ServiceEntity(name = "آیتم ۳", usdPrice = 5.0, unit = "عدد", category = "عمومی")
         )
@@ -189,6 +189,7 @@ class ExampleUnitTest {
         assertEquals(85_000L, parsed?.activeRateToman)
         assertEquals(false, parsed?.autoFetchOnStart)
         assertEquals(3, parsed?.services?.size)
+        assertEquals("6260123456789", parsed?.services?.firstOrNull()?.barcode)
         assertEquals("https://github.com/raoofco/FACToR", parsed?.githubRepoUrl)
     }
 

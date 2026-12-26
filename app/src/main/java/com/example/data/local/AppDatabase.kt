@@ -11,6 +11,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.InvoiceEntity
 import com.example.data.model.InvoiceItemEntity
@@ -54,6 +55,9 @@ interface ServiceDao {
     @Query("UPDATE services SET category = :newName WHERE category = :oldName")
     suspend fun renameCategory(oldName: String, newName: String)
 
+    @Query("SELECT * FROM services WHERE TRIM(barcode) = :code COLLATE NOCASE LIMIT 1")
+    suspend fun findByBarcode(code: String): ServiceEntity?
+
     @Transaction
     suspend fun replaceAll(services: List<ServiceEntity>) {
         deleteAll()
@@ -94,7 +98,7 @@ interface InvoiceDao {
 
 @Database(
     entities = [ServiceEntity::class, InvoiceEntity::class, InvoiceItemEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -107,6 +111,12 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val prepopulateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE services ADD COLUMN barcode TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -114,6 +124,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "dollarfactor.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { INSTANCE = it }
             }

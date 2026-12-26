@@ -152,7 +152,7 @@ fun CategoryManagerBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                FactorOutlinedTextField(
                     value = newCategoryName,
                     onValueChange = { newCategoryName = it },
                     placeholder = { Text("نام دسته جدید...", color = p.textTertiary) },
@@ -220,7 +220,7 @@ fun CategoryManagerBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    FactorOutlinedTextField(
                                         value = editingNewName,
                                         onValueChange = { editingNewName = it },
                                         singleLine = true,

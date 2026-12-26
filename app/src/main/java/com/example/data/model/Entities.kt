@@ -15,6 +15,7 @@ data class ServiceEntity(
     val unit: String = "پروژه",
     val category: String = "عمومی",
     val description: String = "",
+    val barcode: String = "",
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
