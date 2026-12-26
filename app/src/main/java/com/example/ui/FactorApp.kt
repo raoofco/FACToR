@@ -1,6 +1,6 @@
 package com.example.ui
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +71,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +107,7 @@ import com.example.ui.screens.TemplateEditorScreen
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -167,20 +168,31 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     }
     val cartCount = remember(draft.items) { draft.items.sumOf { it.quantity } }
 
+    val isPreviewOpen = previewTarget != null
+    val isPreviewOpenState by rememberUpdatedState(isPreviewOpen)
+    val isExportPickerOpen = pendingExportTarget != null
+    var lastPreviewTarget by remember { mutableStateOf<PreviewTarget?>(null) }
+    if (previewTarget != null) {
+        lastPreviewTarget = previewTarget
+    }
+
     val tabs = remember { AppTab.entries }
     val pagerState = rememberPagerState(
         initialPage = tabs.indexOf(activeTab).coerceAtLeast(0),
         pageCount = { tabs.size }
     )
+    var pagerScrollJob by remember { mutableStateOf<Job?>(null) }
 
     // Keep ViewModel activeTab synced when user settles a swipe gesture
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { page ->
-                val tab = tabs[page]
-                if (tab != currentTabState) {
-                    viewModel.selectTab(tab)
+                if (!isPreviewOpenState) {
+                    val tab = tabs[page]
+                    if (tab != currentTabState) {
+                        viewModel.selectTab(tab)
+                    }
                 }
             }
     }
@@ -188,11 +200,14 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     // Also keep pager synced if activeTab changes externally (e.g., ViewModel navigation)
     LaunchedEffect(activeTab) {
         val targetIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-        if (!pagerState.isScrollInProgress && pagerState.currentPage != targetIdx) {
-            pagerState.animateScrollToPage(
-                page = targetIdx,
-                animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
-            )
+        if (!isPreviewOpenState && !pagerState.isScrollInProgress && pagerState.currentPage != targetIdx) {
+            pagerScrollJob?.cancel()
+            pagerScrollJob = launch {
+                pagerState.animateScrollToPage(
+                    page = targetIdx,
+                    animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
+                )
+            }
         }
     }
 
@@ -205,7 +220,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             if (pagerState.currentPage != targetIdx) {
-                scope.launch {
+                pagerScrollJob?.cancel()
+                pagerScrollJob = scope.launch {
                     pagerState.animateScrollToPage(
                         page = targetIdx,
                         animationSpec = tween(durationMillis = 95, easing = EaseOutSnappy)
@@ -220,27 +236,9 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
 
         val useRail = maxWidth >= 600.dp
 
-        AnimatedContent(
-            targetState = previewTarget != null,
-            transitionSpec = {
-                (fadeIn(tween(95, easing = EaseOutSnappy)) +
-                    scaleIn(tween(95, easing = EaseOutSnappy), initialScale = 0.975f)) togetherWith
-                    (fadeOut(tween(65, easing = EaseOutSnappy)) + scaleOut(tween(65), targetScale = 0.99f))
-            },
-            label = "preview_overlay_anim"
-        ) { showingPreview ->
-            if (showingPreview && previewTarget != null) {
-                InvoicePreviewScreen(
-                    target = previewTarget!!,
-                    template = template,
-                    onChangePaperSize = viewModel::updatePreviewPaperSize,
-                    onChangeExportFormat = viewModel::updatePreviewExportFormat,
-                    onToggleUsdDetails = viewModel::togglePreviewUsdDetails,
-                    onSaveToHistory = viewModel::savePreviewTargetToHistory,
-                    onClose = viewModel::closePreview
-                )
-            } else {
-                Scaffold(
+        // Keep Scaffold + HorizontalPager permanently mounted so opening/closing InvoicePreviewScreen
+        // never tears down or glitches pager scroll state or touch dispatchers.
+        Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = {
@@ -318,6 +316,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
+                            userScrollEnabled = !isPreviewOpen && !isExportPickerOpen,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -447,6 +446,27 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                         }
                     }
                 }
+
+        AnimatedVisibility(
+            visible = isPreviewOpen,
+            enter = fadeIn(tween(95, easing = EaseOutSnappy)) +
+                scaleIn(tween(95, easing = EaseOutSnappy), initialScale = 0.975f),
+            exit = fadeOut(tween(65, easing = EaseOutSnappy)) +
+                scaleOut(tween(65, easing = EaseOutSnappy), targetScale = 0.99f),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val activeTarget = previewTarget ?: lastPreviewTarget
+            if (activeTarget != null) {
+                InvoicePreviewScreen(
+                    target = activeTarget,
+                    template = template,
+                    backEnabled = isPreviewOpen,
+                    onChangePaperSize = viewModel::updatePreviewPaperSize,
+                    onChangeExportFormat = viewModel::updatePreviewExportFormat,
+                    onToggleUsdDetails = viewModel::togglePreviewUsdDetails,
+                    onSaveToHistory = viewModel::savePreviewTargetToHistory,
+                    onClose = viewModel::closePreview
+                )
             }
         }
 

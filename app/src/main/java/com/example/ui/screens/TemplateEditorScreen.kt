@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -101,6 +102,7 @@ import com.example.data.model.PaperSize
 import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
+import com.example.data.model.businessPhones
 import com.example.data.network.UpdateCheckResult
 import com.example.ui.components.CloudBackupSection
 import com.example.ui.components.EaseOutSnappy
@@ -212,6 +214,10 @@ fun TemplateEditorScreen(
     }
     var nextNumText by remember(resetVersion) {
         mutableStateOf(template.nextInvoiceNumber.toString())
+    }
+    var phoneRows by remember(resetVersion) {
+        val parsed = template.businessPhones()
+        mutableStateOf(if (parsed.isEmpty()) listOf("") else parsed)
     }
 
     val listState = rememberLazyListState()
@@ -528,18 +534,97 @@ fun TemplateEditorScreen(
                     }
                     AnimatedVisibility(visible = template.showBusinessPhone) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = template.businessPhone,
-                                onValueChange = { v -> onUpdateTemplate { it.copy(businessPhone = v) } },
-                                label = { Text("شماره تلفن فروشگاه") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                shape = RoundedCornerShape(p.wellRadius),
-                                colors = oledTextFieldColors(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("tpl_business_phone_input")
-                            )
+                            phoneRows.forEachIndexed { idx, phoneValue ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = phoneValue,
+                                        onValueChange = { v ->
+                                            val updated = phoneRows.toMutableList().apply { this[idx] = v }
+                                            phoneRows = updated
+                                            val joined = updated.map { it.trim() }.filter { it.isNotBlank() }.joinToString("\n")
+                                            onUpdateTemplate { it.copy(businessPhone = joined) }
+                                        },
+                                        label = {
+                                            Text(
+                                                if (phoneRows.size == 1) "شماره تلفن فروشگاه"
+                                                else "شماره تماس ${Formatters.formatNumber(idx + 1, useFa)}"
+                                            )
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                        shape = RoundedCornerShape(p.wellRadius),
+                                        colors = oledTextFieldColors(),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag(if (idx == 0) "tpl_business_phone_input" else "tpl_business_phone_input_$idx")
+                                    )
+                                    if (phoneRows.size > 1) {
+                                        Surface(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val updated = phoneRows.toMutableList().apply { removeAt(idx) }
+                                                phoneRows = if (updated.isEmpty()) listOf("") else updated
+                                                val joined = phoneRows.map { it.trim() }.filter { it.isNotBlank() }.joinToString("\n")
+                                                onUpdateTemplate { it.copy(businessPhone = joined) }
+                                            },
+                                            shape = RoundedCornerShape(p.wellRadius),
+                                            color = p.surfaceElevated,
+                                            border = BorderStroke(1.dp, p.danger.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("remove_business_phone_$idx")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "حذف شماره تماس",
+                                                    tint = p.danger,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (phoneRows.size < 6) {
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        phoneRows = phoneRows + ""
+                                    },
+                                    shape = RoundedCornerShape(p.wellRadius),
+                                    color = p.accentContainer,
+                                    border = BorderStroke(1.dp, p.primary.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("add_business_phone_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "افزودن شماره تماس",
+                                            tint = p.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "افزودن شماره تماس جدید",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = p.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = "لوگوهای کنار شماره تماس",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1549,7 +1634,8 @@ private fun LiveMiniInvoicePreview(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val hasContactIcons = template.showBusinessPhone && template.businessPhone.isNotBlank()
+            val phoneList = template.businessPhones()
+            val hasContactIcons = template.showBusinessPhone && phoneList.isNotEmpty()
             val hasInsta = template.showInstagram && template.instagramHandle.isNotBlank()
             // Always keep Store Info strictly on LEFT and Invoice # / Date box strictly on RIGHT
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1657,34 +1743,60 @@ private fun LiveMiniInvoicePreview(
             }
 
             if (hasContactIcons || hasInsta) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(1.5.dp)
                 ) {
                     if (hasContactIcons) {
-                        if (template.showPhoneIcon) MiniContactDot(Color(0xFF16A34A))
-                        if (template.showSmsIcon) MiniContactDot(Color(0xFF2563EB))
-                        if (template.showWhatsappIcon) MiniContactDot(Color(0xFF25D366))
-                        if (template.showTelegramIcon) MiniContactDot(Color(0xFF26A5E4))
-                        Text(
-                            text = Formatters.formatDigits(template.businessPhone, useFa),
-                            color = muted,
-                            fontSize = 5.5.sp,
-                            maxLines = 1
-                        )
+                        phoneList.forEachIndexed { idx, ph ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                if (idx == 0) {
+                                    if (template.showPhoneIcon) MiniContactDot(Color(0xFF16A34A))
+                                    if (template.showSmsIcon) MiniContactDot(Color(0xFF2563EB))
+                                    if (template.showWhatsappIcon) MiniContactDot(Color(0xFF25D366))
+                                    if (template.showTelegramIcon) MiniContactDot(Color(0xFF26A5E4))
+                                }
+                                Text(
+                                    text = Formatters.formatDigits(ph, useFa),
+                                    color = muted,
+                                    fontSize = 5.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (idx == 0 && hasInsta && phoneList.size == 1) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    MiniContactDot(Color(0xFFE1306C))
+                                    val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
+                                    Text(
+                                        text = handle,
+                                        color = muted,
+                                        fontSize = 5.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (hasInsta) {
-                        if (hasContactIcons) Spacer(modifier = Modifier.width(4.dp))
-                        MiniContactDot(Color(0xFFE1306C))
-                        val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
-                        Text(
-                            text = handle,
-                            color = muted,
-                            fontSize = 5.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (hasInsta && (!hasContactIcons || phoneList.size > 1)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            MiniContactDot(Color(0xFFE1306C))
+                            val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
+                            Text(
+                                text = handle,
+                                color = muted,
+                                fontSize = 5.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

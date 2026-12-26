@@ -144,3 +144,10 @@ data class InvoiceTemplate(
     val defaultTaxPercent: Double = 0.0,
     val roundingMode: RoundingMode = RoundingMode.THOUSAND
 )
+
+fun InvoiceTemplate.businessPhones(): List<String> =
+    businessPhone
+        .split('\n')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+

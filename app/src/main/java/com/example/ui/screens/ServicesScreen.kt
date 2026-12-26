@@ -554,8 +554,13 @@ private fun ServiceEditorBottomSheet(
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var usdText by remember {
         mutableStateOf(
-            if (initial != null) {
-                if (initial.usdPrice % 1.0 == 0.0) initial.usdPrice.toLong().toString() else initial.usdPrice.toString()
+            if (initial != null) Formatters.formatUsdForInput(initial.usdPrice) else ""
+        )
+    }
+    var tomanText by remember {
+        mutableStateOf(
+            if (initial != null && initial.usdPrice > 0.0 && activeRateToman > 0L) {
+                Formatters.convertUsdToToman(initial.usdPrice, activeRateToman, template.roundingMode).toString()
             } else ""
         )
     }
@@ -577,7 +582,7 @@ private fun ServiceEditorBottomSheet(
     var renameDraftText by remember { mutableStateOf("") }
 
     val usdVal = Formatters.parseDouble(usdText) ?: 0.0
-    val previewToman = Formatters.convertUsdToToman(usdVal, activeRateToman, template.roundingMode)
+    val tomanVal = Formatters.parseLong(tomanText) ?: 0L
     val unitPresets = listOf("پروژه", "ساعت", "دستگاه", "عدد", "متر", "ترک", "تابلو", "مورد")
     val categoryPresets = remember(existingCategories, localCustomCategories, category) {
         (existingCategories + localCustomCategories + listOfNotNull(category.takeIf { it.isNotBlank() })).distinct()
@@ -630,7 +635,10 @@ private fun ServiceEditorBottomSheet(
             isSearchingPrice = false
             if (result != null) {
                 priceSuggestion = result
-                usdText = formatUsdInput(result.usdPrice)
+                usdText = Formatters.formatUsdForInput(result.usdPrice)
+                tomanText = if (result.usdPrice > 0.0 && activeRateToman > 0L) {
+                    Formatters.convertUsdToToman(result.usdPrice, activeRateToman, template.roundingMode).toString()
+                } else ""
             } else {
                 priceSuggestion = null
                 searchHintError = "قیمتی در نتایج وب برای این عنوان یافت نشد؛ می‌توانید دستی وارد کنید."
@@ -785,8 +793,15 @@ private fun ServiceEditorBottomSheet(
             ) {
                 OutlinedTextField(
                     value = usdText,
-                    onValueChange = { usdText = Formatters.sanitizeNumberInput(it, allowDecimal = true) },
-                    label = { Text("قیمت دلاری (قابل ویرایش)") },
+                    onValueChange = { raw ->
+                        val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = true)
+                        usdText = clean
+                        val parsedUsd = clean.toDoubleOrNull() ?: 0.0
+                        tomanText = if (parsedUsd > 0.0 && activeRateToman > 0L) {
+                            Formatters.convertUsdToToman(parsedUsd, activeRateToman, template.roundingMode).toString()
+                        } else ""
+                    },
+                    label = { Text("قیمت دلاری") },
                     prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -810,33 +825,34 @@ private fun ServiceEditorBottomSheet(
                 )
             }
 
-            Box(
+            OutlinedTextField(
+                value = tomanText,
+                onValueChange = { raw ->
+                    val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = false)
+                    tomanText = clean
+                    val parsedToman = clean.toLongOrNull() ?: 0L
+                    usdText = if (parsedToman > 0L && activeRateToman > 0L) {
+                        Formatters.formatUsdForInput(parsedToman.toDouble() / activeRateToman.toDouble())
+                    } else ""
+                },
+                label = { Text("قیمت تومانی (تبدیل دوطرفه با دلار)") },
+                suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
+                supportingText = {
+                    val hint = if (tomanVal > 0L) {
+                        "${Formatters.formatToman(tomanVal, useFa, withUnit = true)}  •  نرخ مبنا: ${Formatters.formatToman(activeRateToman, useFa)}"
+                    } else {
+                        "با نوشتن قیمت تومانی، معادل دلاری خودکار پر می‌شود (نرخ: ${Formatters.formatToman(activeRateToman, useFa)})"
+                    }
+                    Text(hint, color = if (tomanVal > 0L) p.primary else p.textTertiary)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(p.wellRadius),
+                colors = oledTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .skeuoRecessedWell(
-                        cornerRadius = p.wellRadius,
-                        focusedRingColor = p.primary.copy(alpha = 0.45f)
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "قیمت فعلی به تومان:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = p.textSecondary
-                    )
-                    Text(
-                        text = Formatters.formatToman(previewToman, useFa, withUnit = true),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = p.primary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
+                    .testTag("service_toman_input")
+            )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(unitPresets) { preset ->

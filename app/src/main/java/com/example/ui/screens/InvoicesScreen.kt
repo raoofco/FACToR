@@ -1089,11 +1089,13 @@ private fun CustomItemBottomSheet(
     var title by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("عدد") }
-    var mode by remember { mutableIntStateOf(0) } // 0 = USD, 1 = Toman
-    var priceText by remember { mutableStateOf("") }
+    var mode by remember { mutableIntStateOf(0) } // 0 = USD-linked, 1 = Fixed Toman
+    var usdText by remember { mutableStateOf("") }
+    var tomanText by remember { mutableStateOf("") }
     var qtyText by remember { mutableStateOf("1") }
 
-    val numericPrice = Formatters.parseDouble(priceText) ?: 0.0
+    val numericUsd = Formatters.parseDouble(usdText) ?: 0.0
+    val numericToman = Formatters.parseLong(tomanText) ?: 0L
     val qty = (Formatters.parseLong(qtyText) ?: 1L).toInt().coerceAtLeast(1)
 
     ModalBottomSheet(
@@ -1122,16 +1124,25 @@ private fun CustomItemBottomSheet(
             SegmentedPillSelector(
                 options = listOf(0, 1),
                 selected = mode,
-                onSelect = { mode = it; priceText = "" },
-                labelProvider = { if (it == 0) "قیمت دلاری ($)" else "قیمت تومانی مستقیم" }
+                onSelect = { mode = it },
+                labelProvider = { if (it == 0) "مبنای دلاری ($)" else "مبنای تومانی ثابت" }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = Formatters.sanitizeNumberInput(it, allowDecimal = mode == 0) },
-                    label = { Text(if (mode == 0) "فی دلاری" else "فی تومانی") },
+                    value = usdText,
+                    onValueChange = { raw ->
+                        val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = true)
+                        usdText = clean
+                        mode = 0
+                        val parsedUsd = clean.toDoubleOrNull() ?: 0.0
+                        tomanText = if (parsedUsd > 0.0 && activeRateToman > 0L) {
+                            Formatters.convertUsdToToman(parsedUsd, activeRateToman, template.roundingMode).toString()
+                        } else ""
+                    },
+                    label = { Text("فی دلاری") },
+                    prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = if (mode == 0) KeyboardType.Decimal else KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier.weight(1.4f)
@@ -1147,14 +1158,33 @@ private fun CustomItemBottomSheet(
                     modifier = Modifier.weight(0.6f)
                 )
             }
-            if (mode == 0 && numericPrice > 0.0) {
-                val t = Formatters.convertUsdToToman(numericPrice, activeRateToman, template.roundingMode)
-                Text(
-                    "معادل تومانی هر واحد: ${Formatters.formatToman(t, template.usePersianDigits, true)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = p.primary
-                )
-            }
+            OutlinedTextField(
+                value = tomanText,
+                onValueChange = { raw ->
+                    val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = false)
+                    tomanText = clean
+                    mode = 1
+                    val parsedToman = clean.toLongOrNull() ?: 0L
+                    usdText = if (parsedToman > 0L && activeRateToman > 0L) {
+                        Formatters.formatUsdForInput(parsedToman.toDouble() / activeRateToman.toDouble())
+                    } else ""
+                },
+                label = { Text("فی تومانی (تبدیل دوطرفه)") },
+                suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
+                supportingText = {
+                    val hint = if (numericToman > 0L) {
+                        Formatters.formatToman(numericToman, template.usePersianDigits, true)
+                    } else {
+                        "دلاری یا تومانی وارد کنید؛ فیلد مقابل خودکار پر می‌شود"
+                    }
+                    Text(hint, color = if (numericToman > 0L) p.primary else p.textTertiary)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(p.wellRadius),
+                colors = oledTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedTextField(
                 value = unit,
                 onValueChange = { unit = it },
@@ -1175,12 +1205,12 @@ private fun CustomItemBottomSheet(
             )
             YellowPrimaryButton(
                 text = "افزودن به فاکتور",
-                enabled = title.isNotBlank() && numericPrice > 0.0,
+                enabled = title.isNotBlank() && (numericUsd > 0.0 || numericToman > 0L),
                 onClick = {
-                    if (mode == 0) {
-                        onAdd(title, desc, unit, numericPrice, null, qty)
+                    if (mode == 0 && numericUsd > 0.0) {
+                        onAdd(title, desc, unit, numericUsd, null, qty)
                     } else {
-                        onAdd(title, desc, unit, 0.0, numericPrice.toLong(), qty)
+                        onAdd(title, desc, unit, 0.0, numericToman, qty)
                     }
                 },
                 modifier = Modifier.fillMaxWidth()

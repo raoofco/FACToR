@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.model.RoundingMode
+import com.example.data.model.businessPhones
 import com.example.data.network.TgjuRateFetcher
 import com.example.util.Formatters
 import com.example.util.PersianDateUtils
@@ -216,6 +217,27 @@ class ExampleUnitTest {
         assertEquals("512 B", com.example.pdf.InvoiceExportHelper.formatFileSize(512L, false))
         assertEquals("200 KB", com.example.pdf.InvoiceExportHelper.formatFileSize(200L * 1024L, false))
         assertEquals("1.50 MB", com.example.pdf.InvoiceExportHelper.formatFileSize((1.5 * 1024 * 1024).toLong(), false))
+    }
+
+    @Test
+    fun invoiceTemplate_businessPhones_parsesMultipleLinesCleanly() {
+        val tpl = com.example.data.model.InvoiceTemplate(businessPhone = " 0912-111-2222 \n\n 021-88001234 \n ")
+        assertEquals(listOf("0912-111-2222", "021-88001234"), tpl.businessPhones())
+        assertEquals(emptyList<String>(), com.example.data.model.InvoiceTemplate(businessPhone = "  \n ").businessPhones())
+    }
+
+    @Test
+    fun formatUsdForInput_roundTripsTomanAccurately() {
+        val rate = 82_000L
+        assertEquals("", com.example.util.Formatters.formatUsdForInput(0.0))
+        assertEquals("10", com.example.util.Formatters.formatUsdForInput(820_000.0 / rate))
+        val back = com.example.util.Formatters.formatUsdForInput(1_000_000.0 / rate)
+        val roundTripped = com.example.util.Formatters.convertUsdToToman(
+            back.toDouble(),
+            rate,
+            com.example.data.model.RoundingMode.THOUSAND
+        )
+        assertEquals(1_000_000L, roundTripped)
     }
 }
 

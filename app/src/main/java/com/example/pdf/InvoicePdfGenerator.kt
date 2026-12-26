@@ -21,6 +21,7 @@ import com.example.data.model.InvoiceItemEntity
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.PaperSize
 import com.example.data.model.PdfTheme
+import com.example.data.model.businessPhones
 import com.example.util.Formatters
 import java.io.File
 import java.io.FileOutputStream
@@ -231,7 +232,8 @@ object InvoicePdfGenerator {
         strokePaint: Paint,
         centered: Boolean
     ): Float {
-        val showPhone = template.showBusinessPhone && template.businessPhone.isNotBlank()
+        val phones = if (template.showBusinessPhone) template.businessPhones() else emptyList()
+        val showPhone = phones.isNotEmpty()
         val igHandle = if (template.showInstagram) normalizeHandle(template.instagramHandle) else ""
         if (!showPhone && igHandle.isBlank()) return 0f
 
@@ -240,8 +242,6 @@ object InvoicePdfGenerator {
         val iconGap = iconRadius * 2f + 3f
 
         if (showPhone) {
-            val phoneStr = Formatters.formatDigits(template.businessPhone, useFa)
-            val phoneTextW = textPaint.measureText(phoneStr)
             val iconsCount = listOf(
                 template.showPhoneIcon,
                 template.showSmsIcon,
@@ -249,38 +249,45 @@ object InvoicePdfGenerator {
                 template.showTelegramIcon
             ).count { it }
             val iconsTotalW = if (iconsCount > 0) iconsCount * iconGap + 3f else 0f
-            val rowW = phoneTextW + iconsTotalW
-            val rowRightX = if (centered) {
-                xLeft + (maxWidth + rowW) / 2f
-            } else {
-                xLeft + maxWidth
-            }
-            val rowH = max(textPaint.textSize * 1.35f, iconRadius * 2.2f)
-            val cy = curY + rowH / 2f
 
-            // Draw enabled icons from right edge leftward
-            var iconCx = rowRightX - iconRadius
-            if (template.showPhoneIcon) {
-                drawPhoneIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint, Color.WHITE)
-                iconCx -= iconGap
-            }
-            if (template.showSmsIcon) {
-                drawSmsIcon(canvas, iconCx, cy, iconRadius, fillPaint)
-                iconCx -= iconGap
-            }
-            if (template.showWhatsappIcon) {
-                drawWhatsappIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint)
-                iconCx -= iconGap
-            }
-            if (template.showTelegramIcon) {
-                drawTelegramIcon(canvas, iconCx, cy, iconRadius, fillPaint)
-                iconCx -= iconGap
-            }
+            phones.forEachIndexed { idx, rawPhone ->
+                val phoneStr = Formatters.formatDigits(rawPhone, useFa)
+                val phoneTextW = textPaint.measureText(phoneStr)
+                val rowIconsW = if (idx == 0) iconsTotalW else 0f
+                val rowW = phoneTextW + rowIconsW
+                val rowRightX = if (centered) {
+                    xLeft + (maxWidth + rowW) / 2f
+                } else {
+                    xLeft + maxWidth
+                }
+                val rowH = max(textPaint.textSize * 1.35f, if (idx == 0) iconRadius * 2.2f else textPaint.textSize * 1.35f)
+                val cy = curY + rowH / 2f
 
-            val textRight = rowRightX - iconsTotalW
-            val textLeftPos = (textRight - phoneTextW).coerceAtLeast(xLeft)
-            canvas.drawText(phoneStr, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
-            curY += rowH + 2f
+                if (idx == 0) {
+                    var iconCx = rowRightX - iconRadius
+                    if (template.showPhoneIcon) {
+                        drawPhoneIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint, Color.WHITE)
+                        iconCx -= iconGap
+                    }
+                    if (template.showSmsIcon) {
+                        drawSmsIcon(canvas, iconCx, cy, iconRadius, fillPaint)
+                        iconCx -= iconGap
+                    }
+                    if (template.showWhatsappIcon) {
+                        drawWhatsappIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint)
+                        iconCx -= iconGap
+                    }
+                    if (template.showTelegramIcon) {
+                        drawTelegramIcon(canvas, iconCx, cy, iconRadius, fillPaint)
+                        iconCx -= iconGap
+                    }
+                }
+
+                val textRight = rowRightX - rowIconsW
+                val textLeftPos = (textRight - phoneTextW).coerceAtLeast(xLeft)
+                canvas.drawText(phoneStr, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
+                curY += rowH + 1.5f
+            }
         }
 
         if (igHandle.isNotBlank()) {

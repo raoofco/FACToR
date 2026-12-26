@@ -17,8 +17,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,10 +74,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.data.model.InvoiceTemplate
 import com.example.data.model.PaperSize
@@ -94,6 +99,7 @@ import com.example.ui.components.skeuoHorizontalGroove
 import com.example.ui.components.skeuoRecessedWell
 import com.example.ui.theme.AppTheme
 import com.example.util.Formatters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,13 +112,14 @@ private const val DEFAULT_IMAGE_QUALITY_SLIDER = 0.96f
 fun InvoicePreviewScreen(
     target: PreviewTarget,
     template: InvoiceTemplate,
+    backEnabled: Boolean = true,
     onChangePaperSize: (PaperSize) -> Unit,
     onChangeExportFormat: (ExportFormat) -> Unit,
     onToggleUsdDetails: (Boolean) -> Unit,
     onSaveToHistory: () -> Unit,
     onClose: () -> Unit
 ) {
-    BackHandler { onClose() }
+    BackHandler(enabled = backEnabled) { onClose() }
 
     val p = AppTheme.palette
     val context = LocalContext.current
@@ -137,6 +144,7 @@ fun InvoicePreviewScreen(
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     val legacySaveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/jpeg")
@@ -181,13 +189,11 @@ fun InvoicePreviewScreen(
                 val combined = InvoiceExportHelper.stitchPagesToSingleBitmap(pages, maxWidthPx = baseWidth)
                 Triple(f, pages, combined)
             }
-            val prevPages = pageBitmaps
-            val prevStitched = stitchedSource
             pdfFile = file
             pageBitmaps = bitmaps
             stitchedSource = stitched
-            prevPages.forEach { if (!it.isRecycled) it.recycle() }
-            if (prevStitched != null && !prevStitched.isRecycled) prevStitched.recycle()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             renderError = "خطا در تولید پیش‌نمایش فاکتور: ${e.message}"
         } finally {
@@ -200,8 +206,7 @@ fun InvoicePreviewScreen(
         if (target.exportFormat != ExportFormat.IMAGE) return@LaunchedEffect
         try {
             val result = withContext(Dispatchers.Default) {
-                if (source.isRecycled) null
-                else InvoiceExportHelper.encodeJpegPreview(
+                InvoiceExportHelper.encodeJpegPreview(
                     context = context,
                     sourceBitmap = source,
                     invoiceNumber = target.invoice.invoiceNumber,
@@ -210,35 +215,36 @@ fun InvoicePreviewScreen(
                     paperTexture = selectedPaperTexture
                 )
             }
-            if (result != null) {
-                val oldBmp = encodedImage?.bitmap
-                encodedImage = result
-                if (oldBmp != null && oldBmp !== result.bitmap && !oldBmp.isRecycled) {
-                    oldBmp.recycle()
-                }
-            }
+            encodedImage = result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             renderError = "خطا در ساخت تصویر فاکتور: ${e.message}"
         }
     }
 
+    // Release UI bitmap references safely on dispose without manual recycle(),
+    // preventing HWUI/RenderThread "recycled bitmap" freezes during exit transitions.
     DisposableEffect(Unit) {
         onDispose {
-            pageBitmaps.forEach { if (!it.isRecycled) it.recycle() }
-            stitchedSource?.let { if (!it.isRecycled) it.recycle() }
-            encodedImage?.bitmap?.let { if (!it.isRecycled) it.recycle() }
+            pageBitmaps = emptyList()
+            stitchedSource = null
+            encodedImage = null
         }
     }
 
     val isImageMode = target.exportFormat == ExportFormat.IMAGE
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(p.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = p.background
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
         // Top toolbar
         Box(
             modifier = Modifier
@@ -383,26 +389,56 @@ fun InvoicePreviewScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .background(p.background)
+                .onSizeChanged { viewportSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = {
-                            zoomScale = 1f
-                            panX = 0f
-                            panY = 0f
+                            if (zoomScale > 1.05f) {
+                                zoomScale = 1f
+                                panX = 0f
+                                panY = 0f
+                            } else {
+                                zoomScale = 2f
+                                panX = 0f
+                                panY = 0f
+                            }
                         }
                     )
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val nextScale = (zoomScale * zoom).coerceIn(1f, 3.5f)
-                        zoomScale = nextScale
-                        if (nextScale > 1f) {
-                            panX += pan.x
-                            panY += pan.y
-                        } else {
-                            panX = 0f
-                            panY = 0f
-                        }
+                    // Only intercept multi-finger pinch gestures or single-finger panning while zoomed in.
+                    // At zoomScale == 1f, single-finger drags pass through cleanly to scroll & edge back gestures.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount >= 2) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3.5f)
+                                zoomScale = nextScale
+                                if (nextScale > 1.01f) {
+                                    val maxX = viewportSize.width * (nextScale - 1f) / 2f
+                                    val maxY = viewportSize.height * (nextScale - 1f) / 2f
+                                    panX = (panX + panChange.x).coerceIn(-maxX, maxX)
+                                    panY = (panY + panChange.y).coerceIn(-maxY, maxY)
+                                } else {
+                                    panX = 0f
+                                    panY = 0f
+                                }
+                                event.changes.forEach { it.consume() }
+                            } else if (pressedCount == 1 && zoomScale > 1.01f) {
+                                val panChange = event.calculatePan()
+                                if (panChange.x != 0f || panChange.y != 0f) {
+                                    val maxX = viewportSize.width * (zoomScale - 1f) / 2f
+                                    val maxY = viewportSize.height * (zoomScale - 1f) / 2f
+                                    panX = (panX + panChange.x).coerceIn(-maxX, maxX)
+                                    panY = (panY + panChange.y).coerceIn(-maxY, maxY)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 },
             contentAlignment = Alignment.Center
@@ -446,7 +482,10 @@ fun InvoicePreviewScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
+                                        .verticalScroll(
+                                            state = rememberScrollState(),
+                                            enabled = zoomScale <= 1.01f
+                                        )
                                         .graphicsLayer {
                                             scaleX = zoomScale
                                             scaleY = zoomScale
@@ -484,6 +523,7 @@ fun InvoicePreviewScreen(
                                         translationX = panX
                                         translationY = panY
                                     },
+                                userScrollEnabled = zoomScale <= 1.01f,
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -683,6 +723,7 @@ fun InvoicePreviewScreen(
                 }
             }
             }
+        }
         }
     }
 }

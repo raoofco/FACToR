@@ -78,6 +78,13 @@ object Formatters {
         return "$" + formatDigits(raw, usePersian)
     }
 
+    private val inputUsdFormat = DecimalFormat("0.####", DecimalFormatSymbols(Locale.US))
+
+    fun formatUsdForInput(amount: Double): String {
+        if (amount <= 0.0 || amount.isNaN() || amount.isInfinite()) return ""
+        return inputUsdFormat.format(amount)
+    }
+
     fun formatNumber(value: Int, usePersian: Boolean = true): String =
         formatDigits(value.toString(), usePersian)
 
