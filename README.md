@@ -114,8 +114,9 @@ app/build/outputs/apk/debug/
 
 - `KEYSTORE_PATH`
 - `STORE_PASSWORD`
-- `KEY_ALIAS`
 - `KEY_PASSWORD`
+
+نام کلید امضا در تنظیمات پروژه روی `upload` تنظیم شده است.
 
 پس از تنظیم این متغیرها، می‌توانید از Android Studio یا فرمان زیر استفاده کنید:
 
@@ -127,7 +128,7 @@ app/build/outputs/apk/debug/
 
 ```text
 app/build/outputs/apk/release/
-``>
+```
 
 ---
 
