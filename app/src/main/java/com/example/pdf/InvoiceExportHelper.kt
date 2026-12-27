@@ -340,7 +340,7 @@ object InvoiceExportHelper {
     }
 
     fun sharePdf(context: Context, file: File, invoiceNumber: String) {
-        val authority = context.getString(R.string.provider_authority)
+        val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
@@ -353,7 +353,7 @@ object InvoiceExportHelper {
     }
 
     fun shareImage(context: Context, file: File, invoiceNumber: String) {
-        val authority = context.getString(R.string.provider_authority)
+        val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/jpeg"
