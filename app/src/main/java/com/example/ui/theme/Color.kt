@@ -45,45 +45,45 @@ data class AppThemePalette(
     val orbColor3: Color,
     val orbColor4: Color = Color.Transparent
 ) {
-    val primaryBrush: Brush
-        get() = Brush.linearGradient(colors = listOf(primary, primaryEnd))
+    // Cached once per palette singleton to eliminate per-recomposition Brush & Shape allocations
+    val primaryBrush: Brush = Brush.linearGradient(colors = listOf(primary, primaryEnd))
 
-    val cardBorderBrush: Brush
-        get() = if (isGlass) {
-            Brush.linearGradient(
-                colors = listOf(
-                    cardBorderTop,
-                    Color(0x28FFFFFF),
-                    cardBorderBottom
-                )
-            )
-        } else {
-            Brush.verticalGradient(colors = listOf(cardBorderTop, cardBorderBottom))
-        }
-
-    val glassSurfaceBrush: Brush
-        get() = Brush.linearGradient(
+    val cardBorderBrush: Brush = if (isGlass) {
+        Brush.linearGradient(
             colors = listOf(
-                Color(0x3DF0F6FF),
-                Color(0x1EE8ECFF),
-                Color(0x17DDE7FF)
+                cardBorderTop,
+                Color(0x28FFFFFF),
+                cardBorderBottom
             )
         )
+    } else {
+        Brush.verticalGradient(colors = listOf(cardBorderTop, cardBorderBottom))
+    }
 
-    val heroBackgroundBrush: Brush
-        get() = when (mode) {
-            AppThemeMode.BINANCE -> Brush.verticalGradient(listOf(Color(0xFF232830), Color(0xFF1E2329)))
-            AppThemeMode.SOFT_GLASS -> Brush.linearGradient(
-                listOf(
-                    Color(0x52E6EEFF),
-                    Color(0x2AC4B5FD),
-                    Color(0x3660A5FA)
-                )
+    val glassSurfaceBrush: Brush = Brush.linearGradient(
+        colors = listOf(
+            Color(0x30F0F6FF),
+            Color(0x18DDE7FF)
+        )
+    )
+
+    val heroBackgroundBrush: Brush = when (mode) {
+        AppThemeMode.BINANCE -> Brush.verticalGradient(listOf(Color(0xFF232830), Color(0xFF1E2329)))
+        AppThemeMode.SOFT_GLASS -> Brush.linearGradient(
+            listOf(
+                Color(0x40E6EEFF),
+                Color(0x2094A3FF)
             )
-            AppThemeMode.FLUTTER -> Brush.linearGradient(listOf(Color(0xFF1A2842), Color(0xFF111A2C)))
-            AppThemeMode.RUST -> Brush.linearGradient(listOf(Color(0xFF2B1C17), Color(0xFF1A1412)))
-            AppThemeMode.REACT -> Brush.linearGradient(listOf(Color(0xFF2B281E), Color(0xFF1E222A)))
-        }
+        )
+        AppThemeMode.FLUTTER -> Brush.linearGradient(listOf(Color(0xFF1A2842), Color(0xFF111A2C)))
+        AppThemeMode.RUST -> Brush.linearGradient(listOf(Color(0xFF2B1C17), Color(0xFF1A1412)))
+        AppThemeMode.REACT -> Brush.linearGradient(listOf(Color(0xFF2B281E), Color(0xFF1E222A)))
+    }
+
+    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(cardRadius)
+    val buttonShape = androidx.compose.foundation.shape.RoundedCornerShape(buttonRadius)
+    val wellShape = androidx.compose.foundation.shape.RoundedCornerShape(wellRadius)
+    val solidCardBorderBrush: Brush = androidx.compose.ui.graphics.SolidColor(border)
 }
 
 /**

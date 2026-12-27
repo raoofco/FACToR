@@ -99,6 +99,7 @@ import com.example.data.cloud.onGoogleSignInClicked
 import com.example.data.cloud.signOutGoogleAccount
 import com.example.data.model.AppThemeMode
 import com.example.ui.components.AuroraAmbientBackground
+import com.example.ui.components.CurrencyFlipSplash
 import com.example.ui.components.DockNavDestination
 import com.example.ui.components.EaseOutSnappy
 import com.example.ui.components.ExportFormatPickerSheet
@@ -156,8 +157,11 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val bottomBarFloating by viewModel.bottomBarFloating.collectAsStateWithLifecycle()
     val triangularBottomBar by viewModel.triangularBottomBar.collectAsStateWithLifecycle()
     val liquidGlassMagnifier by viewModel.liquidGlassMagnifier.collectAsStateWithLifecycle()
+    val splashScreenEnabled by viewModel.splashScreenEnabled.collectAsStateWithLifecycle()
+    val startupSplashAllowed by viewModel.startupSplashAllowed.collectAsStateWithLifecycle()
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
     val addServiceDraft by viewModel.addServiceDraft.collectAsStateWithLifecycle()
+    var splashDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val currentTabState by rememberUpdatedState(activeTab)
     val haptic = LocalHapticFeedback.current
@@ -210,21 +214,21 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
             if (currentIdx != targetIdx || pagerState.currentPageOffsetFraction != 0f) {
                 pagerScrollJob?.cancel()
                 pagerScrollJob = scope.launch {
-                    if (triangularState) {
-                        isProgrammaticTriJump = true
-                        try {
+                    isProgrammaticTriJump = true
+                    try {
+                        if (triangularState) {
                             pagerState.scrollToPage(targetIdx)
-                        } finally {
-                            isProgrammaticTriJump = false
-                        }
-                    } else {
-                        pagerState.animateScrollToPage(
-                            page = targetIdx,
-                            animationSpec = tween(
-                                durationMillis = durationMs,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        } else {
+                            pagerState.animateScrollToPage(
+                                page = targetIdx,
+                                animationSpec = tween(
+                                    durationMillis = durationMs,
+                                    easing = EaseOutSnappy
+                                )
                             )
-                        )
+                        }
+                    } finally {
+                        isProgrammaticTriJump = false
                     }
                 }
             }
@@ -368,7 +372,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                         // Dragging finger RIGHT reveals next tab (idx + 1); LEFT returns to previous tab (idx - 1).
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = 0,
                             userScrollEnabled = !isPreviewOpen && !isExportPickerOpen,
                             modifier = Modifier
                                 .weight(1f)
@@ -463,6 +467,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSetTriangularBottomBar = viewModel::setTriangularBottomBar,
                                         liquidGlassMagnifier = liquidGlassMagnifier,
                                         onSetLiquidGlassMagnifier = viewModel::setLiquidGlassMagnifier,
+                                        splashScreenEnabled = splashScreenEnabled,
+                                        onSetSplashScreenEnabled = viewModel::setSplashScreenEnabled,
                                         onSaveGithubRepoUrl = viewModel::saveGithubRepoUrl,
                                         onCheckForUpdate = viewModel::checkForGithubUpdate,
                                         onBuildBackupJson = viewModel::buildBackupJson,
@@ -565,6 +571,12 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 usePersianDigits = template.usePersianDigits,
                 onSelectFormat = viewModel::confirmExportFormat,
                 onDismiss = viewModel::dismissExportFormatPicker
+            )
+        }
+
+        if (!splashDismissed && startupSplashAllowed) {
+            CurrencyFlipSplash(
+                onFinished = { splashDismissed = true }
             )
         }
     }

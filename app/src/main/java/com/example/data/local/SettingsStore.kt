@@ -20,7 +20,21 @@ import com.example.data.model.RateSource
 import com.example.data.model.RateState
 import com.example.data.model.RoundingMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+data class StartupSnapshot(
+    val themeMode: AppThemeMode,
+    val githubRepoUrl: String,
+    val rateState: RateState,
+    val template: InvoiceTemplate,
+    val webDavUrl: String,
+    val webDavUsername: String,
+    val saveWebDavPassword: Boolean,
+    val webDavPassword: String,
+    val donateUrl: String,
+    val splashScreenEnabled: Boolean
+)
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dollarfactor_prefs")
 
@@ -42,6 +56,7 @@ class SettingsStore(private val context: Context) {
         val BOTTOM_BAR_FLOATING = booleanPreferencesKey("pref_bottom_bar_floating")
         val TRIANGULAR_BOTTOM_BAR = booleanPreferencesKey("pref_triangular_bottom_bar")
         val LIQUID_GLASS_MAGNIFIER = booleanPreferencesKey("pref_liquid_glass_magnifier")
+        val SPLASH_SCREEN_ENABLED = booleanPreferencesKey("pref_splash_screen_enabled")
         val CUSTOM_CATEGORIES = stringPreferencesKey("pref_custom_categories_joined")
         val PUBLIC_CLEAN_V1 = booleanPreferencesKey("pref_public_clean_v1")
 
@@ -131,6 +146,9 @@ class SettingsStore(private val context: Context) {
     }
     val liquidGlassMagnifierFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.LIQUID_GLASS_MAGNIFIER] ?: true
+    }
+    val splashScreenEnabledFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.SPLASH_SCREEN_ENABLED] ?: true
     }
     val customCategoriesFlow: Flow<List<String>> = context.dataStore.data.map { p ->
         p[Keys.CUSTOM_CATEGORIES]
@@ -244,6 +262,12 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setSplashScreenEnabled(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.SPLASH_SCREEN_ENABLED] = enabled
+        }
+    }
+
     suspend fun saveCustomCategories(categories: List<String>) {
         val cleaned = categories.map { it.trim() }.filter { it.isNotBlank() && it != "همه" }.distinct()
         context.dataStore.edit { p ->
@@ -252,24 +276,22 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    val rateStateFlow: Flow<RateState> = context.dataStore.data.map { p ->
-        RateState(
-            activeRateToman = p[Keys.ACTIVE_RATE] ?: 82_000L,
-            source = RateSource.fromName(p[Keys.RATE_SOURCE] ?: RateSource.MANUAL.name),
-            tgjuLastRateToman = p[Keys.TGJU_LAST_RATE],
-            tgjuHighToman = p[Keys.TGJU_HIGH],
-            tgjuLowToman = p[Keys.TGJU_LOW],
-            tgjuChangeToman = p[Keys.TGJU_CHANGE],
-            tgjuChangePercent = p[Keys.TGJU_CHANGE_PERCENT],
-            tgjuUpdatedTime = p[Keys.TGJU_UPDATED_TIME],
-            tgjuFetchedAtMillis = p[Keys.TGJU_FETCHED_AT],
-            autoFetchOnStart = p[Keys.AUTO_FETCH_ON_START] ?: true
-        )
-    }
+    private fun parseRateState(p: Preferences): RateState = RateState(
+        activeRateToman = p[Keys.ACTIVE_RATE] ?: 82_000L,
+        source = RateSource.fromName(p[Keys.RATE_SOURCE] ?: RateSource.MANUAL.name),
+        tgjuLastRateToman = p[Keys.TGJU_LAST_RATE],
+        tgjuHighToman = p[Keys.TGJU_HIGH],
+        tgjuLowToman = p[Keys.TGJU_LOW],
+        tgjuChangeToman = p[Keys.TGJU_CHANGE],
+        tgjuChangePercent = p[Keys.TGJU_CHANGE_PERCENT],
+        tgjuUpdatedTime = p[Keys.TGJU_UPDATED_TIME],
+        tgjuFetchedAtMillis = p[Keys.TGJU_FETCHED_AT],
+        autoFetchOnStart = p[Keys.AUTO_FETCH_ON_START] ?: true
+    )
 
-    val templateFlow: Flow<InvoiceTemplate> = context.dataStore.data.map { p ->
+    private fun parseTemplate(p: Preferences): InvoiceTemplate {
         val default = InvoiceTemplate()
-        InvoiceTemplate(
+        return InvoiceTemplate(
             businessName = p[Keys.BUSINESS_NAME] ?: default.businessName,
             showBusinessName = p[Keys.SHOW_BUSINESS_NAME] ?: default.showBusinessName,
             showBusinessLogo = p[Keys.SHOW_BUSINESS_LOGO] ?: default.showBusinessLogo,
@@ -304,6 +326,29 @@ class SettingsStore(private val context: Context) {
             roundingMode = RoundingMode.fromName(p[Keys.ROUNDING_MODE] ?: default.roundingMode.name)
         )
     }
+
+    suspend fun readStartupSnapshot(): StartupSnapshot {
+        val p = context.dataStore.data.first()
+        val savePass = p[Keys.WEBDAV_SAVE_PASSWORD] ?: false
+        return StartupSnapshot(
+            themeMode = AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name),
+            githubRepoUrl = p[Keys.GITHUB_REPO_URL]?.takeIf { it.isNotBlank() }
+                ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO,
+            rateState = parseRateState(p),
+            template = parseTemplate(p),
+            webDavUrl = p[Keys.WEBDAV_URL] ?: "",
+            webDavUsername = p[Keys.WEBDAV_USERNAME] ?: "",
+            saveWebDavPassword = savePass,
+            webDavPassword = if (savePass) p[Keys.WEBDAV_PASSWORD] ?: "" else "",
+            donateUrl = p[Keys.DONATE_URL]?.takeIf { it.isNotBlank() }
+                ?: com.example.data.cloud.CloudAccountUiState.DEFAULT_DONATE_URL,
+            splashScreenEnabled = p[Keys.SPLASH_SCREEN_ENABLED] ?: true
+        )
+    }
+
+    val rateStateFlow: Flow<RateState> = context.dataStore.data.map(::parseRateState)
+
+    val templateFlow: Flow<InvoiceTemplate> = context.dataStore.data.map(::parseTemplate)
 
     suspend fun saveManualRate(rateToman: Long) {
         context.dataStore.edit { p ->

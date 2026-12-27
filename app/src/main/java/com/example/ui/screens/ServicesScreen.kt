@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,12 +23,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -82,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AddServiceDraft
 import com.example.data.model.AppThemeMode
 import com.example.data.model.InvoiceTemplate
@@ -156,72 +163,23 @@ fun ServicesScreen(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val parentTopSafeGap = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 18.dp
     val floatClearance = com.example.ui.LocalFloatingBottomClearance.current
     val listBottomLift = if (floatClearance > 0.dp) floatClearance + navBarBottom else 0.dp
-    // With the triangular bar, tuck the Add Item button right beside its sloped upper shoulder
-    // so more of the item list remains visible above!
+    // Exact button height from the bottom edge (eliminating Scaffold's extra 16dp FAB gap)
+    // so the button sits snug against both the triangular shoulder and linear dock!
     val fabBottomLift = when {
-        triangularBottomBar -> (if (bottomBarFloating) 114.dp else 104.dp) + navBarBottom
-        else -> listBottomLift
+        triangularBottomBar && bottomBarFloating -> 94.dp + navBarBottom
+        triangularBottomBar -> 84.dp + navBarBottom
+        bottomBarFloating -> 84.dp + navBarBottom
+        else -> 10.dp
     }
+    val fabEndMargin = if (triangularBottomBar) 12.dp else 16.dp
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        floatingActionButton = {
-            val fabInteraction = remember { MutableInteractionSource() }
-            val fabPressed by fabInteraction.collectIsPressedAsState()
-            val fabScale by animateFloatAsState(
-                targetValue = if (fabPressed) 0.93f else 1f,
-                animationSpec = spring(stiffness = 650f, dampingRatio = 0.62f),
-                label = "fab_scale"
-            )
-            val fabShape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius + 4.dp) }
-            Box(
-                modifier = Modifier
-                    .padding(bottom = fabBottomLift)
-                    .graphicsLayer {
-                        scaleX = fabScale
-                        scaleY = fabScale
-                    }
-                    .clip(fabShape)
-                    .let {
-                        if (p.mode == AppThemeMode.BINANCE) it.background(p.primary, fabShape)
-                        else it.background(p.primaryBrush, fabShape)
-                    }
-                    .clickable(
-                        interactionSource = fabInteraction,
-                        indication = null
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        editingService = null
-                        showEditor = true
-                    }
-                    .padding(
-                        horizontal = if (triangularBottomBar) 11.dp else 18.dp,
-                        vertical = if (triangularBottomBar) 10.dp else 14.dp
-                    )
-                    .testTag("add_service_fab")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (triangularBottomBar) 4.dp else 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "افزودن آیتم جدید",
-                        tint = p.onPrimary,
-                        modifier = Modifier.size(if (triangularBottomBar) 20.dp else 24.dp)
-                    )
-                    Text(
-                        text = if (triangularBottomBar) "جدید" else "آیتم جدید",
-                        style = if (triangularBottomBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                        color = p.onPrimary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-        }
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -318,7 +276,7 @@ fun ServicesScreen(
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth(0.7f)
                         .testTag("services_search_input")
                 )
 
@@ -426,7 +384,7 @@ fun ServicesScreen(
                                         }
                                         Text(
                                             text = service.name,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                                             color = p.textPrimary,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 2,
@@ -594,6 +552,58 @@ fun ServicesScreen(
         }
     }
 
+    val fabInteraction = remember { MutableInteractionSource() }
+    val fabPressed by fabInteraction.collectIsPressedAsState()
+    val fabScale by animateFloatAsState(
+        targetValue = if (fabPressed) 0.93f else 1f,
+        animationSpec = spring(stiffness = 650f, dampingRatio = 0.62f),
+        label = "fab_scale"
+    )
+    val fabShape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius + 4.dp) }
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = fabEndMargin, bottom = fabBottomLift)
+            .graphicsLayer {
+                scaleX = fabScale
+                scaleY = fabScale
+            }
+            .clip(fabShape)
+            .background(p.primary, fabShape)
+            .clickable(
+                interactionSource = fabInteraction,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                editingService = null
+                showEditor = true
+            }
+            .padding(
+                horizontal = if (triangularBottomBar) 11.dp else 16.dp,
+                vertical = if (triangularBottomBar) 9.dp else 12.dp
+            )
+            .testTag("add_service_fab")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (triangularBottomBar) 4.dp else 6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "افزودن آیتم جدید",
+                tint = p.onPrimary,
+                modifier = Modifier.size(if (triangularBottomBar) 19.dp else 22.dp)
+            )
+            Text(
+                text = if (triangularBottomBar) "جدید" else "آیتم جدید",
+                style = if (triangularBottomBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                color = p.onPrimary,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+    }
+
     if (showCategoryManager) {
         CategoryManagerBottomSheet(
             services = services,
@@ -625,6 +635,7 @@ fun ServicesScreen(
             template = template,
             existingCategories = allCategories,
             serviceEstimator = serviceEstimator,
+            topSafeGap = parentTopSafeGap,
             onUpdateDraft = onUpdateAddServiceDraft,
             onClearDraft = onClearAddServiceDraft,
             onRenameCategory = { oldName, newName ->
@@ -681,6 +692,7 @@ private fun ServiceEditorBottomSheet(
     template: InvoiceTemplate,
     existingCategories: List<String>,
     serviceEstimator: SmartServiceEstimator,
+    topSafeGap: androidx.compose.ui.unit.Dp,
     onUpdateDraft: (AddServiceDraft) -> Unit,
     onClearDraft: () -> Unit,
     onRenameCategory: (String, String) -> Unit,
@@ -844,19 +856,55 @@ private fun ServiceEditorBottomSheet(
         }
     }
 
+    val bottomNavGap = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    val sheetScrollState = rememberScrollState()
+    // Consume leftover upward drag & fling so overscrolling the inner Column never tugs/jitters the sheet
+    val absorbUpwardOverscroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset {
+                return if (available.y < 0f) {
+                    androidx.compose.ui.geometry.Offset(0f, available.y)
+                } else {
+                    androidx.compose.ui.geometry.Offset.Zero
+                }
+            }
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity
+            ): androidx.compose.ui.unit.Velocity {
+                return if (available.y < 0f) {
+                    androidx.compose.ui.unit.Velocity(0f, available.y)
+                } else {
+                    androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = p.surfaceSolid,
-        contentColor = p.textPrimary
+        contentColor = p.textPrimary,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        modifier = Modifier.padding(top = topSafeGap)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .nestedScroll(absorbUpwardOverscroll)
+                .verticalScroll(sheetScrollState)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 22.dp + bottomNavGap)
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Header row + glowing '$' smart price/category trigger directly above the service name field
             Row(
@@ -965,12 +1013,12 @@ private fun ServiceEditorBottomSheet(
                     name = next
                     syncDraftIfNew()
                 },
-                label = { Text("نام آیتم (مثلاً کاشت ناخن، نصب ویندوز)") },
+                label = { Text("نام آیتم") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(0.7f)
                     .testTag("service_name_input")
             )
 
@@ -1058,7 +1106,7 @@ private fun ServiceEditorBottomSheet(
                     } else ""
                     syncDraftIfNew()
                 },
-                label = { Text("قیمت تومانی (تبدیل دوطرفه با دلار)") },
+                label = { Text("قیمت تومانی") },
                 suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
                 supportingText = {
                     val hint = if (tomanVal > 0L) {
@@ -1066,14 +1114,21 @@ private fun ServiceEditorBottomSheet(
                     } else {
                         "با نوشتن قیمت تومانی، معادل دلاری خودکار پر می‌شود (نرخ: ${Formatters.formatToman(activeRateToman, useFa)})"
                     }
-                    Text(hint, color = if (tomanVal > 0L) p.primary else p.textTertiary)
+                    Text(
+                        text = hint,
+                        color = p.gold.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                    )
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(0.7f)
                     .testTag("service_toman_input")
             )
 
@@ -1121,7 +1176,7 @@ private fun ServiceEditorBottomSheet(
                         syncDraftIfNew()
                     },
                     label = {
-                        Text(if (autoPredictedCategory) "دسته‌بندی (تشخیص هوشمند ✨)" else "دسته‌بندی")
+                        Text(if (autoPredictedCategory) "دسته‌بندی هوشمند ✨" else "دسته‌بندی")
                     },
                     trailingIcon = if (autoPredictedCategory) {
                         {
@@ -1278,7 +1333,7 @@ private fun ServiceEditorBottomSheet(
                         barcode = it
                         syncDraftIfNew()
                     },
-                    label = { Text("بارکد آیتم (اختیاری)") },
+                    label = { Text("بارکد آیتم") },
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
@@ -1326,11 +1381,11 @@ private fun ServiceEditorBottomSheet(
                     description = it
                     syncDraftIfNew()
                 },
-                label = { Text("توضیحات کوتاه (اختیاری)") },
+                label = { Text("توضیحات کوتاه") },
                 maxLines = 2,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(0.7f)
             )
 
             YellowPrimaryButton(
@@ -1394,7 +1449,7 @@ private fun ServiceEditorBottomSheet(
                         singleLine = true,
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(0.7f)
                     )
                 }
             },

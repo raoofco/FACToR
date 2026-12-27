@@ -31,23 +31,21 @@ fun Modifier.skeuoRaisedSurface(
     bottomLipDp: Dp = 0.dp
 ): Modifier {
     val palette = AppTheme.palette
-    val shape = RoundedCornerShape(cornerRadius)
-    val borderBrush = if (rimColor == palette.cardBorderTop && sideBorderColor == palette.cardBorderBottom) {
-        palette.cardBorderBrush
+    val shape = if (cornerRadius == palette.cardRadius) palette.cardShape else RoundedCornerShape(cornerRadius)
+    val bgMod = if (topColor == bottomColor) {
+        Modifier.background(color = topColor, shape = shape)
     } else {
-        Brush.verticalGradient(listOf(rimColor.copy(alpha = 0.65f), sideBorderColor.copy(alpha = 0.35f)))
+        Modifier.background(brush = Brush.verticalGradient(listOf(topColor, bottomColor)), shape = shape)
+    }
+    val borderMod = if (rimColor == palette.cardBorderTop && sideBorderColor == palette.cardBorderBottom) {
+        Modifier.border(width = 1.dp, color = if (palette.isGlass) palette.cardBorderTop.copy(alpha = 0.36f) else palette.border, shape = shape)
+    } else {
+        Modifier.border(width = 1.dp, color = rimColor.copy(alpha = 0.5f), shape = shape)
     }
     return this
         .clip(shape)
-        .background(
-            brush = if (topColor == bottomColor) {
-                Brush.verticalGradient(listOf(topColor, topColor))
-            } else {
-                Brush.verticalGradient(listOf(topColor, bottomColor))
-            },
-            shape = shape
-        )
-        .border(width = 1.dp, brush = borderBrush, shape = shape)
+        .then(bgMod)
+        .then(borderMod)
 }
 
 /**
@@ -62,7 +60,8 @@ fun Modifier.skeuoRecessedWell(
     bottomRimColor: Color = AppTheme.palette.border,
     focusedRingColor: Color? = null
 ): Modifier {
-    val shape = RoundedCornerShape(cornerRadius)
+    val palette = AppTheme.palette
+    val shape = if (cornerRadius == palette.wellRadius) palette.wellShape else RoundedCornerShape(cornerRadius)
     val strokeColor = focusedRingColor ?: bottomRimColor
     return this
         .clip(shape)

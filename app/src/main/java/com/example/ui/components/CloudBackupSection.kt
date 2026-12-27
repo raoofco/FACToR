@@ -392,11 +392,11 @@ fun CloudBackupSection(
                 donateDraft = it
                 onSaveDonateUrl(it)
             },
-            label = { Text("لینک صفحه دونیت (قابل تنظیم)") },
+            label = { Text("لینک دونیت") },
             singleLine = true,
             shape = RoundedCornerShape(p.wellRadius),
             colors = oledTextFieldColors(),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(0.7f)
         )
 
         if (!isSupporter) {
@@ -498,13 +498,13 @@ fun CloudBackupSection(
                 FactorOutlinedTextField(
                     value = davUrl,
                     onValueChange = { davUrl = it },
-                    label = { Text("آدرس سرور / پوشه WebDAV") },
+                    label = { Text("آدرس WebDAV") },
                     placeholder = { Text("https://cloud.example.com/dav/FACToR") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 FactorOutlinedTextField(
                     value = davUser,
@@ -513,12 +513,12 @@ fun CloudBackupSection(
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 FactorOutlinedTextField(
                     value = davPass,
                     onValueChange = { davPass = it },
-                    label = { Text("رمز عبور / App Password") },
+                    label = { Text("رمز عبور") },
                     singleLine = true,
                     visualTransformation = if (showDavPass) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -533,7 +533,7 @@ fun CloudBackupSection(
                     },
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

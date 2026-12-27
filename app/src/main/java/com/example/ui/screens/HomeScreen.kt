@@ -83,6 +83,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.AppThemeMode
@@ -491,7 +492,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = service.name,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                                 color = p.textPrimary,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1004,14 +1005,14 @@ private fun ManualRateBottomSheet(
             FactorOutlinedTextField(
                 value = rateText,
                 onValueChange = { rateText = Formatters.sanitizeNumberInput(it) },
-                label = { Text("قیمت هر ۱ دلار به تومان") },
+                label = { Text("نرخ هر دلار (تومان)") },
                 suffix = { Text("تومان", color = p.primary) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(0.7f)
                     .testTag("manual_rate_input")
             )
             if (parsed > 0L) {

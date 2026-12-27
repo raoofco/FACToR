@@ -174,23 +174,60 @@ fun FactorBottomDock(
         return
     }
 
-    // In Linear mode, spin+hop every crossed tab icon as the gliding pill sweeps across
-    LaunchedEffect(destinations.size) {
-        var prevPos = indicatorPosition()
-        snapshotFlow { indicatorPosition() }.collect { curr ->
-            if (abs(curr - prevPos) > 0.0005f) {
-                val movingForward = curr > prevPos
-                for (i in destinations.indices) {
-                    val threshold = i.toFloat()
-                    val crossed = if (movingForward) {
-                        prevPos < threshold && curr >= threshold
-                    } else {
-                        prevPos > threshold && curr <= threshold
-                    }
-                    if (crossed) triggerIconSpin(i)
-                }
-                prevPos = curr
+    val activeLinearIdx = destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
+    val linearPos = remember { Animatable(activeLinearIdx.toFloat()) }
+    var linearJob by remember { mutableStateOf<Job?>(null) }
+
+    fun launchLinearJump(targetIdx: Int) {
+        val current = linearPos.value
+        val dist = abs(targetIdx - current)
+        // Crossed icons spin immediately as the pill shoots across
+        val movingForward = targetIdx > current
+        for (i in destinations.indices) {
+            val crossed = if (movingForward) i > current && i <= targetIdx else i < current && i >= targetIdx
+            if (crossed) triggerIconSpin(i)
+        }
+        if (dist > 0.001f) {
+            linearJob?.cancel()
+            // Ultra-responsive front-loaded glide starts immediately on the tap frame (zero lag after haptic)
+            val durationMs = (75 + (dist * 32f)).roundToInt().coerceIn(75, 165)
+            linearJob = scope.launch {
+                linearPos.animateTo(
+                    targetValue = targetIdx.toFloat(),
+                    animationSpec = tween(durationMillis = durationMs, easing = EaseOutSnappy)
+                )
             }
+        }
+    }
+
+    // Sync Linear indicator live during manual finger drag on HorizontalPager
+    LaunchedEffect(isPagerDragging) {
+        if (isPagerDragging) {
+            linearJob?.cancel()
+            var prevPos = indicatorPosition()
+            snapshotFlow { indicatorPosition() }.collect { curr ->
+                linearPos.snapTo(curr)
+                if (abs(curr - prevPos) > 0.0005f) {
+                    val movingForward = curr > prevPos
+                    for (i in destinations.indices) {
+                        val threshold = i.toFloat()
+                        val crossed = if (movingForward) {
+                            prevPos < threshold && curr >= threshold
+                        } else {
+                            prevPos > threshold && curr <= threshold
+                        }
+                        if (crossed) triggerIconSpin(i)
+                    }
+                    prevPos = curr
+                }
+            }
+        }
+    }
+
+    // Keep synced on external programmatic tab changes (e.g. from buttons inside pages)
+    LaunchedEffect(activeLinearIdx, isPagerDragging) {
+        if (!isPagerDragging && linearJob?.isActive != true && abs(linearPos.value - activeLinearIdx) > 0.01f) {
+            launchLinearJump(activeLinearIdx)
         }
     }
 
@@ -261,7 +298,7 @@ fun FactorBottomDock(
                         val pillHPx = with(density) { pillHeight.toPx() }
                         val innerHPx = with(density) { innerHeight.toPx() }
                         IntOffset(
-                            x = (indicatorPosition() * slotPx + (slotPx - pillWPx) / 2f).roundToInt(),
+                            x = (linearPos.value * slotPx + (slotPx - pillWPx) / 2f).roundToInt(),
                             y = ((innerHPx - pillHPx) / 2f).roundToInt()
                         )
                     }
@@ -277,13 +314,17 @@ fun FactorBottomDock(
                         usePersianDigits = usePersianDigits,
                         useMagnifier = useMagnifier,
                         proximity = {
-                            val dist = abs(indicatorPosition() - idx.toFloat())
+                            val dist = abs(linearPos.value - idx.toFloat())
                             (1f - dist * 1.15f).coerceIn(0f, 1f)
                         },
                         spinAnim = spinProgress[idx],
                         hopPx = hopPx,
                         pillShape = pillShape,
-                        onClick = { onSelectTab(dest.tab) },
+                        onClick = {
+                            // Fire indicator jump synchronously on the exact same frame as haptic tap!
+                            launchLinearJump(idx)
+                            onSelectTab(dest.tab)
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -360,31 +401,38 @@ private fun TriangularBottomDock(
     }
     var directJob by remember { mutableStateOf<Job?>(null) }
 
-    // Direct 2D straight-line flight whenever activeTab changes (from ANY edge to ANY edge!)
-    LaunchedEffect(activeIdx, isPagerDragging) {
-        if (!isPagerDragging) {
-            val from = directAnchor.value
-            val to = anchorFraction(activeIdx)
-            val dist = hypot(to.x - from.x, to.y - from.y)
-            if (dist > 0.005f) {
-                // Spin target immediately + any icon the straight-line flight physically grazes
-                val crossed = mutableSetOf<Int>()
-                crossed.add(activeIdx)
-                for (i in destinations.indices) {
-                    if (i != activeIdx && pointToSegmentDist(anchorFraction(i), from, to) < 0.14f) {
-                        crossed.add(i)
-                    }
+    fun launchDirectJump(targetIdx: Int) {
+        val from = directAnchor.value
+        val to = anchorFraction(targetIdx)
+        val dist = hypot(to.x - from.x, to.y - from.y)
+        if (dist > 0.005f) {
+            val crossed = mutableSetOf<Int>()
+            crossed.add(targetIdx)
+            for (i in destinations.indices) {
+                if (i != targetIdx && pointToSegmentDist(anchorFraction(i), from, to) < 0.14f) {
+                    crossed.add(i)
                 }
-                crossed.forEach { onTriggerIconSpin(it) }
+            }
+            crossed.forEach { onTriggerIconSpin(it) }
 
-                directJob?.cancel()
-                val durationMs = (165 + (dist * 210f)).roundToInt().coerceIn(180, 320)
-                directJob = scope.launch {
-                    directAnchor.animateTo(
-                        targetValue = to,
-                        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
-                    )
-                }
+            directJob?.cancel()
+            // Front-loaded fast EaseOut jump starts immediately on the tap frame!
+            val durationMs = (95 + (dist * 120f)).roundToInt().coerceIn(95, 195)
+            directJob = scope.launch {
+                directAnchor.animateTo(
+                    targetValue = to,
+                    animationSpec = tween(durationMillis = durationMs, easing = EaseOutSnappy)
+                )
+            }
+        }
+    }
+
+    // Keep synced on external programmatic tab changes or after manual drag settles
+    LaunchedEffect(activeIdx, isPagerDragging) {
+        if (!isPagerDragging && directJob?.isActive != true) {
+            val to = anchorFraction(activeIdx)
+            if (hypot(to.x - directAnchor.value.x, to.y - directAnchor.value.y) > 0.005f) {
+                launchDirectJump(activeIdx)
             }
         }
     }
@@ -539,7 +587,11 @@ private fun TriangularBottomDock(
                     hopPx = hopPx,
                     pillShape = pillShape,
                     compactBadge = true,
-                    onClick = { onSelectTab(dest.tab) },
+                    onClick = {
+                        // Start straight-line 2D flight on the exact same frame as haptic buzz!
+                        launchDirectJump(idx)
+                        onSelectTab(dest.tab)
+                    },
                     modifier = Modifier
                         .width(itemW)
                         .height(itemH)

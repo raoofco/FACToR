@@ -147,7 +147,7 @@ fun AuroraAmbientBackground(modifier: Modifier = Modifier) {
         return
     }
 
-    // Cached static ambient Liquid Glass light fields eliminate idle GPU/CPU frame churn
+    // Two lightweight cached radial gradients keep SoftGlass luminous with React/Rust-level fill speed
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -155,37 +155,19 @@ fun AuroraAmbientBackground(modifier: Modifier = Modifier) {
                 val w = size.width
                 val h = size.height
                 val orb1 = Brush.radialGradient(
-                    colors = listOf(p.orbColor1.copy(alpha = 0.30f), Color.Transparent),
-                    center = Offset(w * 0.85f, h * 0.14f),
-                    radius = w * 0.82f
+                    colors = listOf(p.orbColor1.copy(alpha = 0.24f), Color.Transparent),
+                    center = Offset(w * 0.85f, h * 0.16f),
+                    radius = w * 0.78f
                 )
                 val orb2 = Brush.radialGradient(
-                    colors = listOf(p.orbColor2.copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(w * 0.14f, h * 0.34f),
-                    radius = w * 0.86f
-                )
-                val orb3 = Brush.radialGradient(
-                    colors = listOf(p.orbColor3.copy(alpha = 0.20f), Color.Transparent),
-                    center = Offset(w * 0.78f, h * 0.68f),
-                    radius = w * 0.74f
-                )
-                val orb4 = if (p.orbColor4 != Color.Transparent) {
-                    Brush.radialGradient(
-                        colors = listOf(p.orbColor4.copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(w * 0.25f, h * 0.88f),
-                        radius = w * 0.72f
-                    )
-                } else null
-                val veil = Brush.verticalGradient(
-                    colors = listOf(Color(0x1AE6EEFF), Color.Transparent, Color(0x120B1220))
+                    colors = listOf(p.orbColor2.copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.56f),
+                    radius = w * 0.82f
                 )
                 onDrawBehind {
                     drawRect(p.background)
                     drawRect(orb1)
                     drawRect(orb2)
-                    drawRect(orb3)
-                    if (orb4 != null) drawRect(orb4)
-                    drawRect(veil)
                 }
             }
     )
@@ -207,29 +189,23 @@ fun OledCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = AppTheme.palette
-    val effectiveRadius = cornerRadius ?: p.cardRadius
-    val effectiveBg = backgroundColor ?: p.surface
-    val shape = remember(effectiveRadius) { RoundedCornerShape(effectiveRadius) }
-
-    val borderModifier = if (borderColor != null) {
-        Modifier.border(borderWidth, borderColor.copy(alpha = 0.55f), shape)
-    } else if (p.isGlass) {
-        Modifier.border(1.dp, p.cardBorderBrush, shape)
+    val shape = if (cornerRadius == null || cornerRadius == p.cardRadius) {
+        p.cardShape
     } else {
-        Modifier.border(borderWidth, p.border, shape)
+        remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     }
+    val effectiveBg = backgroundColor ?: p.surface
+    val effectiveBorder = borderColor?.copy(alpha = 0.55f) ?: p.border
 
     Column(
         modifier = modifier
             .clip(shape)
-            .let { base ->
-                if (p.isGlass && backgroundColor == null) {
-                    base.background(p.glassSurfaceBrush, shape)
-                } else {
-                    base.background(effectiveBg, shape)
-                }
-            }
-            .then(borderModifier)
+            .background(effectiveBg, shape)
+            .border(
+                width = if (p.isGlass && borderColor == null) 1.dp else borderWidth,
+                color = if (p.isGlass && borderColor == null) p.cardBorderTop.copy(alpha = 0.36f) else effectiveBorder,
+                shape = shape
+            )
             .padding(contentPadding),
         content = content
     )
@@ -258,7 +234,7 @@ fun YellowPrimaryButton(
         label = "primary_btn_scale"
     )
     val contentColor = if (enabled) p.onPrimary else p.textSecondary
-    val shape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius) }
+    val shape = p.buttonShape
 
     Box(
         modifier = modifier
@@ -272,14 +248,8 @@ fun YellowPrimaryButton(
             .clip(shape)
             .let {
                 if (enabled) {
-                    val borderMod = if (p.isGlass) {
-                        it.border(1.dp, Color.White.copy(alpha = 0.40f), shape)
-                    } else it
-                    if (p.mode == AppThemeMode.BINANCE) {
-                        borderMod.background(p.primary, shape)
-                    } else {
-                        borderMod.background(p.primaryBrush, shape)
-                    }
+                    val base = it.background(p.primary, shape)
+                    if (p.isGlass) base.border(1.dp, Color.White.copy(alpha = 0.35f), shape) else base
                 } else {
                     it
                         .background(p.surfaceElevated, shape)
@@ -341,7 +311,7 @@ fun OledOutlinedButton(
         animationSpec = spring(stiffness = 650f, dampingRatio = 0.65f),
         label = "outlined_btn_scale"
     )
-    val shape = remember(p.buttonRadius) { RoundedCornerShape(p.buttonRadius) }
+    val shape = p.buttonShape
     val effectiveBorder = borderColor ?: p.border
     val effectiveContent = contentColor ?: p.textPrimary
 

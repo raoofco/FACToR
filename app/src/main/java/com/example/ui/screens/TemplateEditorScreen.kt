@@ -159,6 +159,8 @@ fun TemplateEditorScreen(
     onSetTriangularBottomBar: (Boolean) -> Unit = {},
     liquidGlassMagnifier: Boolean = true,
     onSetLiquidGlassMagnifier: (Boolean) -> Unit = {},
+    splashScreenEnabled: Boolean = true,
+    onSetSplashScreenEnabled: (Boolean) -> Unit = {},
     onSaveGithubRepoUrl: (String) -> Unit,
     onCheckForUpdate: (String) -> Unit,
     onBuildBackupJson: () -> String,
@@ -586,22 +588,22 @@ fun TemplateEditorScreen(
                             FactorOutlinedTextField(
                                 value = template.businessName,
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessName = v) } },
-                                label = { Text("نام فروشگاه / مجموعه (اختیاری)") },
+                                label = { Text("نام فروشگاه") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(p.wellRadius),
                                 colors = oledTextFieldColors(),
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxWidth(0.7f)
                                     .testTag("tpl_business_name_input")
                             )
                             FactorOutlinedTextField(
                                 value = template.businessSubtitle,
                                 onValueChange = { v -> onUpdateTemplate { it.copy(businessSubtitle = v) } },
-                                label = { Text("شعار یا توضیح کوتاه (اختیاری)") },
+                                label = { Text("شعار یا توضیح") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(p.wellRadius),
                                 colors = oledTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(0.7f)
                             )
                         }
                     }
@@ -768,12 +770,12 @@ fun TemplateEditorScreen(
                         FactorOutlinedTextField(
                             value = template.instagramHandle,
                             onValueChange = { v -> onUpdateTemplate { it.copy(instagramHandle = v) } },
-                            label = { Text("آیدی اینستاگرام (مثلاً @myshop)") },
+                            label = { Text("آیدی اینستاگرام") },
                             singleLine = true,
                             shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxWidth(0.7f)
                                 .testTag("tpl_instagram_input")
                         )
                     }
@@ -783,20 +785,20 @@ fun TemplateEditorScreen(
                     FactorOutlinedTextField(
                         value = template.economicCode,
                         onValueChange = { v -> onUpdateTemplate { it.copy(economicCode = v) } },
-                        label = { Text("شناسه / کد اقتصادی (اختیاری)") },
+                        label = { Text("کد اقتصادی") },
                         singleLine = true,
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(0.7f)
                     )
                     FactorOutlinedTextField(
                         value = template.businessAddress,
                         onValueChange = { v -> onUpdateTemplate { it.copy(businessAddress = v) } },
-                        label = { Text("آدرس (اختیاری)") },
+                        label = { Text("آدرس") },
                         singleLine = true,
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(0.7f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FactorOutlinedTextField(
@@ -828,11 +830,11 @@ fun TemplateEditorScreen(
                     FactorOutlinedTextField(
                         value = template.footerNote,
                         onValueChange = { v -> onUpdateTemplate { it.copy(footerNote = v) } },
-                        label = { Text("متن پاورقی / شرایط پرداخت") },
+                        label = { Text("پاورقی فاکتور") },
                         maxLines = 3,
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(0.7f)
                     )
                 }
             }
@@ -976,12 +978,12 @@ fun TemplateEditorScreen(
                             it.copy(defaultTaxPercent = (clean.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0))
                         }
                     },
-                    label = { Text("درصد مالیات پیش‌فرض (٪)") },
+                    label = { Text("مالیات پیش‌فرض ٪") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(0.7f)
                 )
             }
         }
@@ -1001,6 +1003,10 @@ fun TemplateEditorScreen(
                 HorizontalDivider(color = p.border)
                 TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت", swipeDismissToastEnabled) { v ->
                     onSetSwipeDismissToast(v)
+                }
+                HorizontalDivider(color = p.border)
+                TemplateSwitchRow("اسپلش اسکرین (تبدیل ۱۰۰۰ تومانی به دلار)", splashScreenEnabled) { v ->
+                    onSetSplashScreenEnabled(v)
                 }
                 HorizontalDivider(color = p.border)
                 Spacer(modifier = Modifier.height(6.dp))

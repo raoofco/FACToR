@@ -204,6 +204,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val liquidGlassMagnifier: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
+    val splashScreenEnabled: StateFlow<Boolean> = settingsStore.splashScreenEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    private val _startupSplashAllowed = MutableStateFlow(true)
+    val startupSplashAllowed: StateFlow<Boolean> = _startupSplashAllowed.asStateFlow()
+
     private val _addServiceDraft = MutableStateFlow(AddServiceDraft())
     val addServiceDraft: StateFlow<AddServiceDraft> = _addServiceDraft.asStateFlow()
 
@@ -221,40 +227,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val themeDef = async { repository.appThemeMode.first() }
-            val repoDef = async { repository.githubRepoUrl.first() }
-            val rateDef = async { repository.rateState.first() }
-            val tplDef = async { repository.template.first() }
-            val davUrlDef = async { settingsStore.webDavUrlFlow.first() }
-            val davUserDef = async { settingsStore.webDavUsernameFlow.first() }
-            val davSavePassDef = async { settingsStore.webDavSavePasswordFlow.first() }
-            val davPassDef = async { settingsStore.webDavPasswordFlow.first() }
-            val donateDef = async { settingsStore.donateUrlFlow.first() }
-
-            _appThemeMode.value = themeDef.await()
-            _githubRepoUrl.value = repoDef.await()
-            val tpl = tplDef.await()
-            _template.value = tpl
+            // Single DataStore read cuts cold-start IO contention dramatically
+            val snap = settingsStore.readStartupSnapshot()
+            _startupSplashAllowed.value = snap.splashScreenEnabled
+            _appThemeMode.value = snap.themeMode
+            _githubRepoUrl.value = snap.githubRepoUrl
+            _template.value = snap.template
             _templateResetVersion.update { it + 1 }
-            _draft.update { it.copy(paperSize = tpl.defaultPaperSize, taxPercent = tpl.defaultTaxPercent) }
-
-            val initialRate = rateDef.await()
-            repository.upgradeDefaultServicesIfNeeded(initialRate.activeRateToman)
-
+            _draft.update {
+                it.copy(
+                    paperSize = snap.template.defaultPaperSize,
+                    taxPercent = snap.template.defaultTaxPercent
+                )
+            }
             _cloudState.update {
                 it.copy(
-                    webDavUrl = davUrlDef.await(),
-                    webDavUsername = davUserDef.await(),
-                    saveWebDavPassword = davSavePassDef.await(),
-                    webDavPassword = davPassDef.await(),
-                    donateUrl = donateDef.await()
+                    webDavUrl = snap.webDavUrl,
+                    webDavUsername = snap.webDavUsername,
+                    saveWebDavPassword = snap.saveWebDavPassword,
+                    webDavPassword = snap.webDavPassword,
+                    donateUrl = snap.donateUrl
                 )
             }
 
-            // Defer non-critical network & Firebase Auth initialization until after first frames settle
-            delay(280L)
+            // Defer Room seeding check, Firebase Auth listener, and live rate fetch past first frames
+            delay(360L)
+            repository.upgradeDefaultServicesIfNeeded(snap.rateState.activeRateToman)
             setupAuthObserver()
-            if (initialRate.autoFetchOnStart) {
+            if (snap.rateState.autoFetchOnStart) {
                 refreshRateFromTgju(silentOnError = true)
             }
         }
@@ -309,6 +309,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _appThemeMode.value = mode
         viewModelScope.launch {
             repository.saveAppThemeMode(mode)
+        }
+    }
+
+    fun setSplashScreenEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setSplashScreenEnabled(enabled)
         }
     }
 

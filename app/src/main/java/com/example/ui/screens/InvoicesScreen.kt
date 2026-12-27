@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -328,7 +329,7 @@ fun InvoicesScreen(
                                                 .take(10)
                                             onUpdateDraftMeta { it.copy(customJalaliDate = clean) }
                                         },
-                                        label = { Text("تاریخ شمسی (مثال: 1405/10/03)") },
+                                        label = { Text("تاریخ شمسی") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         shape = RoundedCornerShape(p.wellRadius),
@@ -393,7 +394,7 @@ fun InvoicesScreen(
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .fillMaxWidth(0.7f)
                                             .testTag("customer_name_input")
                                     )
                                     Row(
@@ -616,11 +617,11 @@ fun InvoicesScreen(
                                 FactorOutlinedTextField(
                                     value = draft.notes,
                                     onValueChange = { v -> onUpdateDraftMeta { it.copy(notes = v) } },
-                                    label = { Text("توضیحات اختصاصی این فاکتور (اختیاری)") },
+                                    label = { Text("توضیحات فاکتور") },
                                     maxLines = 2,
                                     shape = RoundedCornerShape(p.wellRadius),
                                     colors = oledTextFieldColors(),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(0.7f)
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -1137,7 +1138,7 @@ private fun CustomItemBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(0.7f)
             )
             SegmentedPillSelector(
                 options = listOf(0, 1),
@@ -1187,7 +1188,7 @@ private fun CustomItemBottomSheet(
                         Formatters.formatUsdForInput(parsedToman.toDouble() / activeRateToman.toDouble())
                     } else ""
                 },
-                label = { Text("فی تومانی (تبدیل دوطرفه)") },
+                label = { Text("فی تومانی") },
                 suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
                 supportingText = {
                     val hint = if (numericToman > 0L) {
@@ -1195,31 +1196,38 @@ private fun CustomItemBottomSheet(
                     } else {
                         "دلاری یا تومانی وارد کنید؛ فیلد مقابل خودکار پر می‌شود"
                     }
-                    Text(hint, color = if (numericToman > 0L) p.primary else p.textTertiary)
+                    Text(
+                        text = hint,
+                        color = p.gold.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                    )
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(0.7f)
             )
             FactorOutlinedTextField(
                 value = unit,
                 onValueChange = { unit = it },
-                label = { Text("واحد (عدد، ساعت، پروژه...)") },
+                label = { Text("واحد") },
                 singleLine = true,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(0.7f)
             )
             FactorOutlinedTextField(
                 value = desc,
                 onValueChange = { desc = it },
-                label = { Text("توضیحات (اختیاری)") },
+                label = { Text("توضیحات") },
                 maxLines = 2,
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(0.7f)
             )
             YellowPrimaryButton(
                 text = "افزودن به فاکتور",
