@@ -1163,7 +1163,7 @@ fun TemplateEditorScreen(
         item(key = "developer_about") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
-                    text = "توسعه‌دهنده و بروزرسانی",
+                    text = "سازنده",
                     style = MaterialTheme.typography.titleSmall,
                     color = p.primary,
                     fontWeight = FontWeight.Bold
@@ -1216,6 +1216,12 @@ fun TemplateEditorScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontFamily = UbuntuFamily),
                         color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "رئوف نصرتی",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = p.textSecondary,
+                        fontWeight = FontWeight.Medium
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

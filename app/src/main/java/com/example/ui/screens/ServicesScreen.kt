@@ -179,7 +179,8 @@ fun ServicesScreen(
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -191,69 +192,88 @@ fun ServicesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                // Top bar: "مدیریت دسته‌ها" button on top-right (RTL Start) + rate badge on left
+                // Top bar aligned with other tabs: title on right (RTL Start) + compact Categories & rate on left
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showCategoryManager = true
-                        },
-                        shape = RoundedCornerShape(p.wellRadius),
-                        color = p.accentContainer,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, p.primary.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("manage_categories_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Category,
-                                contentDescription = "مدیریت دسته‌ها",
-                                tint = p.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "مدیریت دسته‌ها",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = p.primary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
                     Text(
-                        text = "دلار: ${Formatters.formatToman(rateState.activeRateToman, useFa)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = p.primary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .skeuoRecessedWell(cornerRadius = 8.dp)
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                        text = "مدیریت آیتم‌ها",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showCategoryManager = true
+                            },
+                            shape = RoundedCornerShape(p.wellRadius),
+                            color = p.accentContainer,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, p.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("manage_categories_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Category,
+                                    contentDescription = "مدیریت دسته‌ها",
+                                    tint = p.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "دسته‌ها",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.primary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        Text(
+                            text = "دلار: ${Formatters.formatToman(rateState.activeRateToman, useFa)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .skeuoRecessedWell(cornerRadius = 8.dp)
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "مدیریت آیتم‌ها",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = p.textPrimary,
-                    fontWeight = FontWeight.ExtraBold
-                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 FactorOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("جستجوی آیتم یا دسته‌بندی...", color = p.textTertiary) },
+                    placeholder = {
+                        Text(
+                            text = "جستجوی آیتم یا دسته‌بندی...",
+                            color = p.textTertiary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -273,10 +293,11 @@ fun ServicesScreen(
                         }
                     },
                     singleLine = true,
+                    compact = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
                     modifier = Modifier
-                        .fillMaxWidth(0.7f)
+                        .fillMaxWidth()
                         .testTag("services_search_input")
                 )
 
@@ -458,24 +479,34 @@ fun ServicesScreen(
 
                                 HorizontalDivider(color = p.border.copy(alpha = 0.45f))
 
-                                // Row 2: Compact icon action bar (Add, Edit, Duplicate, Star, Delete)
+                                // Row 2 (RTL order from right to left): [Star, Edit] -> [Prominent Add] -> [Copy, Delete]
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    LuxuryAddServiceKey(
-                                        onClick = { onAddServiceToCart(service) },
-                                        animateEnabled = plusSpinAnimationEnabled,
-                                        contentDescription = "افزودن به فاکتور",
-                                        sizeDp = 30.dp,
-                                        iconSizeDp = 18.dp,
-                                        testTag = "add_service_to_cart_${service.id}"
-                                    )
+                                    // Right side (RTL Start): Star, then Edit
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        SkeuoSquareActionKey(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleServiceStar(service)
+                                            },
+                                            contentDescription = if (service.isStarred) "برداشتن ستاره" else "ستاره‌دار کردن",
+                                            isPrimaryYellow = false,
+                                            sizeDp = 30.dp,
+                                            testTag = "star_service_${service.id}"
+                                        ) {
+                                            Icon(
+                                                imageVector = if (service.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                contentDescription = if (service.isStarred) "ستاره‌دار" else "بدون ستاره",
+                                                tint = if (service.isStarred) p.primary else p.textSecondary,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
                                         SkeuoSquareActionKey(
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -494,6 +525,23 @@ fun ServicesScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
+                                    }
+
+                                    // Center: larger, more prominent Add to Invoice key
+                                    LuxuryAddServiceKey(
+                                        onClick = { onAddServiceToCart(service) },
+                                        animateEnabled = plusSpinAnimationEnabled,
+                                        contentDescription = "افزودن به فاکتور",
+                                        sizeDp = 38.dp,
+                                        iconSizeDp = 22.dp,
+                                        testTag = "add_service_to_cart_${service.id}"
+                                    )
+
+                                    // Left side (RTL End): Copy, then Delete
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         SkeuoSquareActionKey(
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -509,23 +557,6 @@ fun ServicesScreen(
                                                 contentDescription = "کپی آیتم",
                                                 tint = p.textSecondary,
                                                 modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                        SkeuoSquareActionKey(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onToggleServiceStar(service)
-                                            },
-                                            contentDescription = if (service.isStarred) "برداشتن ستاره" else "ستاره‌دار کردن",
-                                            isPrimaryYellow = false,
-                                            sizeDp = 30.dp,
-                                            testTag = "star_service_${service.id}"
-                                        ) {
-                                            Icon(
-                                                imageVector = if (service.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                contentDescription = if (service.isStarred) "ستاره‌دار" else "بدون ستاره",
-                                                tint = if (service.isStarred) p.primary else p.textSecondary,
-                                                modifier = Modifier.size(17.dp)
                                             )
                                         }
                                         SkeuoSquareActionKey(

@@ -122,7 +122,8 @@ fun FactorOutlinedTextField(
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
     shape: Shape? = null,
-    colors: TextFieldColors? = null
+    colors: TextFieldColors? = null,
+    compact: Boolean = false
 ) {
     val p = AppTheme.palette
     val density = LocalDensity.current
@@ -330,7 +331,7 @@ fun FactorOutlinedTextField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = topPadding)
-                    .defaultMinSize(minHeight = 44.dp),
+                    .defaultMinSize(minHeight = if (compact) 40.dp else 44.dp),
                 enabled = enabled,
                 readOnly = readOnly,
                 textStyle = mergedTextStyle,
@@ -362,8 +363,8 @@ fun FactorOutlinedTextField(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
-                            top = 9.dp,
-                            bottom = 8.dp
+                            top = if (compact) 6.dp else 9.dp,
+                            bottom = if (compact) 6.dp else 8.dp
                         ),
                         container = {
                             OutlinedTextFieldDefaults.Container(

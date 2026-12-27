@@ -5,4 +5,5 @@
     <string name="nav_invoices">فاکتور</string>
     <string name="nav_template">قالب فاکتور</string>
     <string name="provider_authority" translatable="false">com.hexxow.factor.fileprovider</string>
+    <string name="google_web_client_id" translatable="false">871922150231-l83vulaqr1if76jvq2ofkojb67p8l0j9.apps.googleusercontent.com</string>
 </resources>
