@@ -14,6 +14,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,6 +24,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.example.data.local.BottomBarStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -152,15 +158,17 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val previewTarget by viewModel.previewTarget.collectAsStateWithLifecycle()
     val pendingExportTarget by viewModel.pendingExportTarget.collectAsStateWithLifecycle()
-    val plusSpinAnimationEnabled by viewModel.plusSpinAnimationEnabled.collectAsStateWithLifecycle()
-    val swipeDismissToastEnabled by viewModel.swipeDismissToastEnabled.collectAsStateWithLifecycle()
+    val bottomBarStyle by viewModel.bottomBarStyle.collectAsStateWithLifecycle()
     val bottomBarFloating by viewModel.bottomBarFloating.collectAsStateWithLifecycle()
-    val triangularBottomBar by viewModel.triangularBottomBar.collectAsStateWithLifecycle()
+    val effectiveBottomBarFloating = if (bottomBarStyle == BottomBarStyle.SMILE) true else bottomBarFloating
+    val triangularBottomBar = bottomBarStyle == BottomBarStyle.TRIANGULAR
     val liquidGlassMagnifier by viewModel.liquidGlassMagnifier.collectAsStateWithLifecycle()
     val splashScreenEnabled by viewModel.splashScreenEnabled.collectAsStateWithLifecycle()
     val startupSplashAllowed by viewModel.startupSplashAllowed.collectAsStateWithLifecycle()
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
     val addServiceDraft by viewModel.addServiceDraft.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    var blockHorizontalPagerDrag by remember { mutableStateOf(false) }
     var splashDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val currentTabState by rememberUpdatedState(activeTab)
@@ -266,10 +274,11 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         AuroraAmbientBackground()
 
         val useRail = maxWidth >= 600.dp
-        val isOverlayBottomBar = (bottomBarFloating || triangularBottomBar) && !useRail
+        val isOverlayBottomBar = (effectiveBottomBarFloating || bottomBarStyle != BottomBarStyle.LINEAR) && !useRail
         val floatingClearance = when {
             !isOverlayBottomBar -> 0.dp
-            triangularBottomBar && bottomBarFloating -> 178.dp
+            bottomBarStyle == BottomBarStyle.SMILE -> 100.dp
+            triangularBottomBar && effectiveBottomBarFloating -> 178.dp
             triangularBottomBar -> 164.dp
             else -> 92.dp
         }
@@ -290,7 +299,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                             SwipeableToastBanner(
                                 toastId = toast.first,
                                 event = toast.second,
-                                swipeToDismissEnabled = swipeDismissToastEnabled,
+                                swipeToDismissEnabled = true,
                                 onAction = { toast.second.onAction?.invoke() },
                                 onDismiss = {
                                     if (activeToast.value?.first == toast.first) {
@@ -313,7 +322,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                 cartCount = cartCount,
                                 usePersianDigits = template.usePersianDigits,
                                 floating = false,
-                                triangular = triangularBottomBar,
+                                style = bottomBarStyle,
                                 liquidGlassMagnifier = liquidGlassMagnifier,
                                 isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
                                 indicatorPosition = {
@@ -364,15 +373,49 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                             }
                         }
 
-                        // Finger-following HorizontalPager in RTL:
-                        // Dragging finger RIGHT reveals next tab (idx + 1); LEFT returns to previous tab (idx - 1).
+                        // Finger-following HorizontalPager in RTL with a directional drift gate:
+                        // Tolerates natural diagonal thumb drift during vertical scrolling so tabs only
+                        // swipe when the user makes a deliberate horizontal gesture.
+                        val minDecisionPx = with(density) { 14.dp.toPx() }
+                        val minHorizSwipePx = with(density) { 20.dp.toPx() }
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
-                            userScrollEnabled = !isPreviewOpen && !isExportPickerOpen,
+                            userScrollEnabled = !isPreviewOpen && !isExportPickerOpen && !blockHorizontalPagerDrag,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Initial
+                                        )
+                                        val startPos = down.position
+                                        var decided = false
+                                        blockHorizontalPagerDrag = false
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            val change = event.changes.firstOrNull { it.id == down.id }
+                                                ?: event.changes.firstOrNull()
+                                                ?: break
+                                            if (!change.pressed) {
+                                                break
+                                            }
+                                            if (!decided) {
+                                                val dx = kotlin.math.abs(change.position.x - startPos.x)
+                                                val dy = kotlin.math.abs(change.position.y - startPos.y)
+                                                if (dx >= minDecisionPx || dy >= minDecisionPx) {
+                                                    decided = true
+                                                    // Only allow horizontal pager drag on a clearly horizontal swipe
+                                                    val isDeliberateHorizontal = dx >= minHorizSwipePx && dx > dy * 1.65f
+                                                    blockHorizontalPagerDrag = !isDeliberateHorizontal
+                                                }
+                                            }
+                                        }
+                                        blockHorizontalPagerDrag = false
+                                    }
+                                }
                                 .testTag("tab_swipe_container")
                         ) { page ->
                             val tab = tabs[page]
@@ -398,7 +441,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onOpenInvoices = { selectTabSnappy(AppTab.INVOICES) },
                                         onOpenServices = { selectTabSnappy(AppTab.SERVICES) },
                                         onScanBarcodeToCart = viewModel::addServiceByBarcode,
-                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled
+                                        plusSpinAnimationEnabled = true
                                     )
 
                                     AppTab.SERVICES -> ServicesScreen(
@@ -409,7 +452,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         serviceEstimator = viewModel.serviceEstimator,
                                         addServiceDraft = addServiceDraft,
                                         triangularBottomBar = triangularBottomBar,
-                                        bottomBarFloating = bottomBarFloating,
+                                        bottomBarFloating = effectiveBottomBarFloating,
                                         onUpdateAddServiceDraft = viewModel::updateAddServiceDraft,
                                         onClearAddServiceDraft = viewModel::clearAddServiceDraft,
                                         onSaveService = viewModel::saveService,
@@ -420,7 +463,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onRenameCategory = viewModel::renameCategory,
                                         onDeleteCategory = viewModel::deleteCategory,
                                         onAddServiceToCart = { viewModel.addServiceToDraft(it) },
-                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled
+                                        plusSpinAnimationEnabled = true
                                     )
 
                                     AppTab.INVOICES -> InvoicesScreen(
@@ -453,11 +496,9 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSelectTheme = viewModel::setAppThemeMode,
                                         onUpdateTemplate = viewModel::updateTemplate,
                                         onSetAutoFetch = viewModel::setAutoFetchOnStart,
-                                        plusSpinAnimationEnabled = plusSpinAnimationEnabled,
-                                        onSetPlusSpinAnimation = viewModel::setPlusSpinAnimationEnabled,
-                                        swipeDismissToastEnabled = swipeDismissToastEnabled,
-                                        onSetSwipeDismissToast = viewModel::setSwipeDismissToastEnabled,
-                                        bottomBarFloating = bottomBarFloating,
+                                        bottomBarStyle = bottomBarStyle,
+                                        onSetBottomBarStyle = viewModel::setBottomBarStyle,
+                                        bottomBarFloating = effectiveBottomBarFloating,
                                         onSetBottomBarFloating = viewModel::setBottomBarFloating,
                                         triangularBottomBar = triangularBottomBar,
                                         onSetTriangularBottomBar = viewModel::setTriangularBottomBar,
@@ -517,7 +558,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 }
         }
 
-        // Overlay Bottom Bar: used for floating linear and both floating & docked triangular docks
+        // Overlay Bottom Bar: used for floating linear, smile (always floating), and both floating & docked triangular docks
         // so the real page background & cards remain visible around the empty sides of the bar.
         if (isOverlayBottomBar && !isPreviewOpen) {
             FactorBottomDock(
@@ -525,8 +566,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 activeTab = activeTab,
                 cartCount = cartCount,
                 usePersianDigits = template.usePersianDigits,
-                floating = bottomBarFloating,
-                triangular = triangularBottomBar,
+                floating = effectiveBottomBarFloating,
+                style = bottomBarStyle,
                 liquidGlassMagnifier = liquidGlassMagnifier,
                 isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
                 indicatorPosition = {

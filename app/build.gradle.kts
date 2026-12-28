@@ -16,8 +16,8 @@ android {
     applicationId = "com.hexxow.factor"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "0.1.1"
+    versionCode = 3
+    versionName = "0.1.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -144,3 +144,38 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+gradle.taskGraph.whenReady {
+  val runsReleaseSigning = allTasks.any {
+    it.project == project && (
+      it.name == "assembleRelease" ||
+        it.name == "bundleRelease" ||
+        it.name == "packageRelease" ||
+        it.name == "validateSigningRelease"
+      )
+  }
+  val hasAndroidStudioInjectedSigning = project.hasProperty("android.injected.signing.store.file")
+  if (runsReleaseSigning && !hasAndroidStudioInjectedSigning) {
+    val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+    val storePassword = System.getenv("STORE_PASSWORD")
+    val keyPassword = System.getenv("KEY_PASSWORD")
+    val missing = mutableListOf<String>()
+    if (!file(keystorePath).isFile) {
+      missing += "KEYSTORE_PATH (file not found: $keystorePath)"
+    }
+    if (storePassword.isNullOrBlank()) {
+      missing += "STORE_PASSWORD"
+    }
+    if (keyPassword.isNullOrBlank()) {
+      missing += "KEY_PASSWORD"
+    }
+    if (missing.isNotEmpty()) {
+      throw GradleException(
+        "Release signing is not configured. Missing required credentials: ${missing.joinToString(", ")}. " +
+          "Set RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, and RELEASE_KEY_PASSWORD in GitHub Secrets " +
+          "(or KEYSTORE_PATH, STORE_PASSWORD, and KEY_PASSWORD locally). Release builds never fall back to debug signing."
+      )
+    }
+  }
+}
+

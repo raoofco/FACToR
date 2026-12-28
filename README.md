@@ -96,7 +96,7 @@
 keytool -genkey -v \
   -keystore my-upload-key.jks \
   -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias factor-key
+  -alias upload
 ```
 
 ### 2. Print the SHA-1 / SHA-256 fingerprint for Firebase Google Sign-In
@@ -104,7 +104,7 @@ keytool -genkey -v \
 ```bash
 keytool -list -v \
   -keystore my-upload-key.jks \
-  -alias factor-key
+  -alias upload
 ```
 
 </div>

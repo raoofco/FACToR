@@ -171,6 +171,7 @@ fun ServicesScreen(
     val fabBottomLift = when {
         triangularBottomBar && bottomBarFloating -> 94.dp + navBarBottom
         triangularBottomBar -> 84.dp + navBarBottom
+        floatClearance >= 98.dp -> 90.dp + navBarBottom
         bottomBarFloating -> 84.dp + navBarBottom
         else -> 10.dp
     }

@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.BottomBarStyle
 import com.example.data.model.AppThemeMode
 import com.example.ui.AppTab
 import com.example.ui.theme.AppTheme
@@ -110,7 +111,8 @@ fun FactorBottomDock(
     cartCount: Int,
     usePersianDigits: Boolean,
     floating: Boolean,
-    triangular: Boolean,
+    triangular: Boolean = false,
+    style: BottomBarStyle = if (triangular) BottomBarStyle.TRIANGULAR else BottomBarStyle.LINEAR,
     liquidGlassMagnifier: Boolean,
     isPagerDragging: Boolean = false,
     indicatorPosition: () -> Float,
@@ -121,14 +123,15 @@ fun FactorBottomDock(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val useMagnifier = p.isGlass && liquidGlassMagnifier
+    val effectiveFloating = if (style == BottomBarStyle.SMILE) true else floating
 
     val spinProgress = remember(destinations.size) {
         List(destinations.size) { Animatable(0f) }
     }
 
     val hopPx = with(density) { 6.dp.toPx() }
-    val dockShape = remember(p.dockRadius, p.mode, floating) {
-        if (floating) RoundedCornerShape(p.dockRadius.coerceAtLeast(28.dp))
+    val dockShape = remember(p.dockRadius, p.mode, effectiveFloating) {
+        if (effectiveFloating) RoundedCornerShape(p.dockRadius.coerceAtLeast(28.dp))
         else RoundedCornerShape(0.dp)
     }
     val pillShape = remember(p.mode, useMagnifier) {
@@ -154,13 +157,13 @@ fun FactorBottomDock(
         }
     }
 
-    if (triangular) {
+    if (style == BottomBarStyle.TRIANGULAR) {
         TriangularBottomDock(
             destinations = destinations,
             activeTab = activeTab,
             cartCount = cartCount,
             usePersianDigits = usePersianDigits,
-            floating = floating,
+            floating = effectiveFloating,
             useMagnifier = useMagnifier,
             isPagerDragging = isPagerDragging,
             indicatorPosition = indicatorPosition,
@@ -231,19 +234,140 @@ fun FactorBottomDock(
         }
     }
 
-    val outerPadH = if (floating) {
+    if (style == BottomBarStyle.SMILE) {
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val smileDipPx = with(density) { 14.dp.toPx() }
+        val smileThicknessPx = with(density) { 58.dp.toPx() }
+        val smileShape = remember(smileDipPx, smileThicknessPx) {
+            GenericShape { size, _ ->
+                addPath(buildSmileSausagePath(size, smileThicknessPx, smileDipPx))
+            }
+        }
+        val tabU = { pos: Float ->
+            val frac = (pos / (destinations.size - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+            if (isRtl) 1f - frac else frac
+        }
+        val smileCurveY: (Float, Float) -> Float = { u, heightPx ->
+            val halfT = (smileThicknessPx * 0.5f).coerceAtMost(heightPx * 0.45f)
+            val usableDip = smileDipPx.coerceAtMost((heightPx - halfT * 2f).coerceAtLeast(0f))
+            val parabola = 4f * u * (1f - u)
+            halfT + usableDip * parabola
+        }
+        val smileCurveX: (Float, Float) -> Float = { u, widthPx ->
+            val pad = (smileThicknessPx * 0.58f).coerceAtMost(widthPx * 0.18f)
+            val span = (widthPx - pad * 2f).coerceAtLeast(1f)
+            pad + span * u
+        }
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .testTag("smile_bottom_dock"),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .shadow(
+                        elevation = if (p.isGlass) 15.dp else 11.dp,
+                        shape = smileShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.58f)
+                    )
+                    .clip(smileShape)
+                    .then(
+                        if (p.isGlass) {
+                            Modifier
+                                .liquidGlassBarSurface(smileShape)
+                                .border(1.15.dp, p.cardBorderBrush, smileShape)
+                        } else {
+                            Modifier
+                                .background(p.dockBackground, smileShape)
+                                .border(1.dp, SolidColor(p.border), smileShape)
+                        }
+                    )
+            ) {
+                val widthPx = with(density) { maxWidth.toPx() }
+                val heightPx = with(density) { maxHeight.toPx() }
+                val pillWidth = 64.dp
+                val pillHeight = 46.dp
+                val pillWPx = with(density) { pillWidth.toPx() }
+                val pillHPx = with(density) { pillHeight.toPx() }
+                val btnW = 70.dp
+                val btnH = 54.dp
+                val btnWPx = with(density) { btnW.toPx() }
+                val btnHPx = with(density) { btnH.toPx() }
+
+                ActiveIndicatorPill(
+                    width = pillWidth,
+                    useMagnifier = useMagnifier,
+                    isFloating = true,
+                    pillShape = pillShape,
+                    modifier = Modifier
+                        .height(pillHeight)
+                        .offset {
+                            val u = tabU(linearPos.value)
+                            val cx = smileCurveX(u, widthPx)
+                            val cy = smileCurveY(u, heightPx)
+                            val visualOffsetX = (cx - pillWPx * 0.5f).roundToInt()
+                            val x = if (isRtl) (widthPx - pillWPx).roundToInt() - visualOffsetX else visualOffsetX
+                            IntOffset(x = x, y = (cy - pillHPx * 0.5f).roundToInt())
+                        }
+                )
+
+                destinations.forEachIndexed { idx, dest ->
+                    val selected = activeTab == dest.tab
+                    DockTabButton(
+                        dest = dest,
+                        selected = selected,
+                        cartCount = cartCount,
+                        usePersianDigits = usePersianDigits,
+                        useMagnifier = useMagnifier,
+                        proximity = {
+                            val dist = abs(linearPos.value - idx.toFloat())
+                            (1f - dist * 1.15f).coerceIn(0f, 1f)
+                        },
+                        spinAnim = spinProgress[idx],
+                        hopPx = hopPx,
+                        pillShape = pillShape,
+                        compactBadge = true,
+                        onClick = {
+                            launchLinearJump(idx)
+                            onSelectTab(dest.tab)
+                        },
+                        modifier = Modifier
+                            .size(width = btnW, height = btnH)
+                            .offset {
+                                val u = tabU(idx.toFloat())
+                                val cx = smileCurveX(u, widthPx)
+                                val cy = smileCurveY(u, heightPx)
+                                val visualOffsetX = (cx - btnWPx * 0.5f).roundToInt()
+                                val x = if (isRtl) (widthPx - btnWPx).roundToInt() - visualOffsetX else visualOffsetX
+                                IntOffset(x = x, y = (cy - btnHPx * 0.5f).roundToInt())
+                            }
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val outerPadH = if (effectiveFloating) {
         when (p.mode) {
             AppThemeMode.SOFT_GLASS -> 16.dp
             else -> 12.dp
         }
     } else 0.dp
-    val outerPadV = if (floating) 10.dp else 0.dp
+    val outerPadV = if (effectiveFloating) 10.dp else 0.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .let {
-                if (!floating) it.background(p.dockBackground).skeuoHorizontalGroove()
+                if (!effectiveFloating) it.background(p.dockBackground).skeuoHorizontalGroove()
                 else it
             }
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -252,9 +376,9 @@ fun FactorBottomDock(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (floating) 66.dp else 62.dp)
+                .height(if (effectiveFloating) 66.dp else 62.dp)
                 .let { base ->
-                    if (floating) {
+                    if (effectiveFloating) {
                         base
                             .shadow(
                                 elevation = if (p.isGlass) 14.dp else 10.dp,
@@ -288,7 +412,7 @@ fun FactorBottomDock(
             ActiveIndicatorPill(
                 width = pillWidth,
                 useMagnifier = useMagnifier,
-                isFloating = floating,
+                isFloating = effectiveFloating,
                 pillShape = pillShape,
                 modifier = Modifier
                     .height(pillHeight)
@@ -881,3 +1005,66 @@ private fun pointToSegmentDist(p: Offset, a: Offset, b: Offset): Float {
     val projY = a.y + t * dy
     return hypot(p.x - projX, p.y - projY)
 }
+
+/**
+ * Smooth C1-continuous sausage capsule curving gently downward in the center like a smile.
+ * Uses tangent-normal offsets along a parabolic centerline with true semicircular end caps.
+ */
+private fun buildSmileSausagePath(size: Size, thicknessPx: Float, dipPx: Float): Path {
+    val path = Path()
+    val w = size.width
+    val h = size.height
+    if (w <= 4f || h <= 4f) return path
+
+    val halfT = (thicknessPx * 0.5f).coerceAtMost(h * 0.45f)
+    val usableDip = dipPx.coerceAtMost((h - halfT * 2f).coerceAtLeast(0f))
+    val leftX = halfT
+    val rightX = (w - halfT).coerceAtLeast(leftX + 1f)
+    val span = rightX - leftX
+
+    val segments = 24
+    val topPts = ArrayList<Offset>(segments + 1)
+    val botPts = ArrayList<Offset>(segments + 1)
+
+    for (i in 0..segments) {
+        val t = i / segments.toFloat()
+        val cx = leftX + span * t
+        val cy = halfT + usableDip * (4f * t * (1f - t))
+        val dx = span
+        val dy = usableDip * (4f - 8f * t)
+        val len = hypot(dx, dy).coerceAtLeast(1e-4f)
+        // Normal pointing downward (+Y)
+        val nx = -dy / len
+        val ny = dx / len
+        topPts.add(Offset(cx - nx * halfT, cy - ny * halfT))
+        botPts.add(Offset(cx + nx * halfT, cy + ny * halfT))
+    }
+
+    path.moveTo(topPts[0].x, topPts[0].y)
+    for (i in 1..segments) {
+        path.lineTo(topPts[i].x, topPts[i].y)
+    }
+
+    // Right semicircular cap
+    val rAngleBase = atan2(topPts[segments].y - halfT, topPts[segments].x - rightX)
+    val capSteps = 12
+    for (s in 1..capSteps) {
+        val a = rAngleBase + (PI.toFloat() * s / capSteps)
+        path.lineTo(rightX + cos(a) * halfT, halfT + kotlin.math.sin(a) * halfT)
+    }
+
+    for (i in segments downTo 0) {
+        path.lineTo(botPts[i].x, botPts[i].y)
+    }
+
+    // Left semicircular cap
+    val lAngleBase = atan2(botPts[0].y - halfT, botPts[0].x - leftX)
+    for (s in 1..capSteps) {
+        val a = lAngleBase + (PI.toFloat() * s / capSteps)
+        path.lineTo(leftX + cos(a) * halfT, halfT + kotlin.math.sin(a) * halfT)
+    }
+
+    path.close()
+    return path
+}
+

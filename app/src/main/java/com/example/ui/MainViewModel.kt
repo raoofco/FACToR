@@ -196,6 +196,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val swipeDismissToastEnabled: StateFlow<Boolean> = settingsStore.swipeDismissToastFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val bottomBarStyle: StateFlow<com.example.data.local.BottomBarStyle> = settingsStore.bottomBarStyleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.local.BottomBarStyle.LINEAR)
+
     val bottomBarFloating: StateFlow<Boolean> = settingsStore.bottomBarFloatingFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -448,6 +451,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSwipeDismissToastEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setSwipeDismissToastEnabled(enabled)
+        }
+    }
+
+    fun setBottomBarStyle(style: com.example.data.local.BottomBarStyle) {
+        viewModelScope.launch {
+            settingsStore.setBottomBarStyle(style)
         }
     }
 

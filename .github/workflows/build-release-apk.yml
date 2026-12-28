@@ -1,0 +1,156 @@
+name: Build Signed Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Validate required Release signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          MISSING=()
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            MISSING+=("RELEASE_KEYSTORE_BASE64")
+          fi
+          if [ -z "$RELEASE_STORE_PASSWORD" ]; then
+            MISSING+=("RELEASE_STORE_PASSWORD")
+          fi
+          if [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            MISSING+=("RELEASE_KEY_PASSWORD")
+          fi
+          if [ ${#MISSING[@]} -ne 0 ]; then
+            echo "::error::Missing required GitHub Secrets for Release signing: ${MISSING[*]}. Release builds never fall back to debug signing."
+            exit 1
+          fi
+
+      - name: Decode and verify fixed Release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/my-upload-key.jks"
+          if ! printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"; then
+            echo "::error::Failed to decode RELEASE_KEYSTORE_BASE64 into a keystore file."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded Release keystore file is empty."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env STORE_PASSWORD -alias upload > /dev/null 2>&1; then
+            echo "::error::Could not open Release keystore or alias 'upload' was not found. Ensure the keystore was generated with alias 'upload' and RELEASE_STORE_PASSWORD matches."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.4'
+          cache-provider: basic
+
+      - name: Check or restore Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json not found and GOOGLE_SERVICES_JSON secret is not set; Google Sign-In/Firestore will be disabled in this build."
+          fi
+
+      - name: Build signed Release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          else
+            gradle :app:assembleRelease --no-daemon --stacktrace
+          fi
+
+      - name: Verify Release APK signature and rename
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected signed Release APK not found at $APK_PATH."
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner tool was not found in Android SDK build-tools."
+            exit 1
+          fi
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
+          echo "$CERT_INFO"
+          if printf '%s' "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK is signed with a Debug certificate! Aborting."
+            exit 1
+          fi
+          VERSION_NAME="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          VERSION_NAME="${VERSION_NAME:-release}"
+          OUT_NAME="FACToR-v${VERSION_NAME}-release.apk"
+          cp "$APK_PATH" "$OUT_NAME"
+          echo "RELEASE_APK_FILE=$OUT_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload signed Release APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: FACToR-Release-APK
+          path: ${{ env.RELEASE_APK_FILE }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          APK_FILE: ${{ env.RELEASE_APK_FILE }}
+        run: |
+          if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_FILE" --clobber
+          else
+            gh release create "$TAG_NAME" "$APK_FILE" \
+              --title "FACToR ${TAG_NAME}" \
+              --generate-notes
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/my-upload-key.jks"

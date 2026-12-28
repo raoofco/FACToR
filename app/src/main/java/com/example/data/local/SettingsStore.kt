@@ -36,6 +36,17 @@ data class StartupSnapshot(
     val splashScreenEnabled: Boolean
 )
 
+enum class BottomBarStyle(val label: String) {
+    LINEAR("خطی"),
+    TRIANGULAR("مثلثی"),
+    SMILE("لبخند");
+
+    companion object {
+        fun fromName(raw: String?): BottomBarStyle =
+            entries.firstOrNull { it.name == raw } ?: LINEAR
+    }
+}
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dollarfactor_prefs")
 
 class SettingsStore(private val context: Context) {
@@ -54,6 +65,7 @@ class SettingsStore(private val context: Context) {
         val PLUS_SPIN_ANIMATION = booleanPreferencesKey("pref_plus_spin_animation")
         val SWIPE_DISMISS_TOAST = booleanPreferencesKey("pref_swipe_dismiss_toast")
         val BOTTOM_BAR_FLOATING = booleanPreferencesKey("pref_bottom_bar_floating")
+        val BOTTOM_BAR_STYLE = stringPreferencesKey("pref_bottom_bar_style")
         val TRIANGULAR_BOTTOM_BAR = booleanPreferencesKey("pref_triangular_bottom_bar")
         val LIQUID_GLASS_MAGNIFIER = booleanPreferencesKey("pref_liquid_glass_magnifier")
         val SPLASH_SCREEN_ENABLED = booleanPreferencesKey("pref_splash_screen_enabled")
@@ -138,12 +150,23 @@ class SettingsStore(private val context: Context) {
     val swipeDismissToastFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.SWIPE_DISMISS_TOAST] ?: true
     }
+    val bottomBarStyleFlow: Flow<BottomBarStyle> = context.dataStore.data.map { p ->
+        val saved = p[Keys.BOTTOM_BAR_STYLE]
+        when {
+            !saved.isNullOrBlank() -> BottomBarStyle.fromName(saved)
+            p[Keys.TRIANGULAR_BOTTOM_BAR] == true -> BottomBarStyle.TRIANGULAR
+            else -> BottomBarStyle.LINEAR
+        }
+    }
     val bottomBarFloatingFlow: Flow<Boolean> = context.dataStore.data.map { p ->
-        p[Keys.BOTTOM_BAR_FLOATING] ?: true
+        val style = when {
+            !p[Keys.BOTTOM_BAR_STYLE].isNullOrBlank() -> BottomBarStyle.fromName(p[Keys.BOTTOM_BAR_STYLE])
+            p[Keys.TRIANGULAR_BOTTOM_BAR] == true -> BottomBarStyle.TRIANGULAR
+            else -> BottomBarStyle.LINEAR
+        }
+        if (style == BottomBarStyle.SMILE) true else (p[Keys.BOTTOM_BAR_FLOATING] ?: true)
     }
-    val triangularBottomBarFlow: Flow<Boolean> = context.dataStore.data.map { p ->
-        p[Keys.TRIANGULAR_BOTTOM_BAR] ?: false
-    }
+    val triangularBottomBarFlow: Flow<Boolean> = bottomBarStyleFlow.map { it == BottomBarStyle.TRIANGULAR }
     val liquidGlassMagnifierFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.LIQUID_GLASS_MAGNIFIER] ?: true
     }
@@ -244,16 +267,26 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setBottomBarStyle(style: BottomBarStyle) {
+        context.dataStore.edit { p ->
+            p[Keys.BOTTOM_BAR_STYLE] = style.name
+            p[Keys.TRIANGULAR_BOTTOM_BAR] = (style == BottomBarStyle.TRIANGULAR)
+            if (style == BottomBarStyle.SMILE) {
+                p[Keys.BOTTOM_BAR_FLOATING] = true
+            }
+        }
+    }
+
     suspend fun setBottomBarFloating(floating: Boolean) {
         context.dataStore.edit { p ->
-            p[Keys.BOTTOM_BAR_FLOATING] = floating
+            val currentStyle = p[Keys.BOTTOM_BAR_STYLE]?.let(BottomBarStyle::fromName)
+                ?: if (p[Keys.TRIANGULAR_BOTTOM_BAR] == true) BottomBarStyle.TRIANGULAR else BottomBarStyle.LINEAR
+            p[Keys.BOTTOM_BAR_FLOATING] = if (currentStyle == BottomBarStyle.SMILE) true else floating
         }
     }
 
     suspend fun setTriangularBottomBar(enabled: Boolean) {
-        context.dataStore.edit { p ->
-            p[Keys.TRIANGULAR_BOTTOM_BAR] = enabled
-        }
+        setBottomBarStyle(if (enabled) BottomBarStyle.TRIANGULAR else BottomBarStyle.LINEAR)
     }
 
     suspend fun setLiquidGlassMagnifier(enabled: Boolean) {

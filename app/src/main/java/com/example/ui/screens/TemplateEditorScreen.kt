@@ -158,10 +158,8 @@ fun TemplateEditorScreen(
     onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
-    plusSpinAnimationEnabled: Boolean = true,
-    onSetPlusSpinAnimation: (Boolean) -> Unit = {},
-    swipeDismissToastEnabled: Boolean = true,
-    onSetSwipeDismissToast: (Boolean) -> Unit = {},
+    bottomBarStyle: com.example.data.local.BottomBarStyle = com.example.data.local.BottomBarStyle.LINEAR,
+    onSetBottomBarStyle: (com.example.data.local.BottomBarStyle) -> Unit = {},
     bottomBarFloating: Boolean = true,
     onSetBottomBarFloating: (Boolean) -> Unit = {},
     triangularBottomBar: Boolean = false,
@@ -272,14 +270,14 @@ fun TemplateEditorScreen(
     var inlineCaptureTick by remember { mutableIntStateOf(0) }
 
     val activeAspectRatio = if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
-    val floatingTargetWidthPx = with(density) { 137.dp.toPx() }
-    val floatingInnerPadHPx = with(density) { 5.dp.toPx() }
+    val floatingTargetWidthPx = with(density) { 142.dp.toPx() }
+    val floatingInnerPadHPx = with(density) { 4.dp.toPx() }
     val floatingImageWidthPx = (floatingTargetWidthPx - floatingInnerPadHPx * 2f).coerceAtLeast(1f)
     val floatingPadTopPx = with(density) { 10.dp.toPx() }
     val floatingPadLeftPx = with(density) { 12.dp.toPx() } // RTL TopEnd == visual left
     val floatingTriggerLeadPx = with(density) { 64.dp.toPx() }
     val floatingCrossfadePx = with(density) { 14.dp.toPx() }
-    val floatingDefaultImgTopInCardPx = with(density) { 21.dp.toPx() }
+    val floatingDefaultImgTopInCardPx = with(density) { 20.dp.toPx() }
     val floatingElevationPx = with(density) { 12.dp.toPx() }
     val floatingShape = remember { RoundedCornerShape(14.dp) }
 
@@ -1068,77 +1066,80 @@ fun TemplateEditorScreen(
                     onSetAutoFetch(v)
                 }
                 HorizontalDivider(color = p.border)
-                TemplateSwitchRow("انیمیشن چرخش لاستیکی دکمه افزودن (+)", plusSpinAnimationEnabled) { v ->
-                    onSetPlusSpinAnimation(v)
-                }
-                HorizontalDivider(color = p.border)
-                TemplateSwitchRow("حذف اعلان با سوایپ به هر سمت", swipeDismissToastEnabled) { v ->
-                    onSetSwipeDismissToast(v)
-                }
-                HorizontalDivider(color = p.border)
-                TemplateSwitchRow("اسپلش اسکرین (تبدیل ۱۰۰۰ تومانی به دلار)", splashScreenEnabled) { v ->
+                TemplateSwitchRow("انیمیشن ورود (تبدیل ۱۰۰۰ تومانی به دلار)", splashScreenEnabled) { v ->
                     onSetSplashScreenEnabled(v)
                 }
                 HorizontalDivider(color = p.border)
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 1) First: Select Bottom Bar Model (خطی | مثلثی | لبخند)
                 Text(
-                    text = "حالت نوار ناوبری پایین",
+                    text = "مدل نوار پایین",
                     style = MaterialTheme.typography.bodyMedium,
                     color = p.textPrimary,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
-                    options = listOf(true, false),
-                    selected = bottomBarFloating,
-                    onSelect = { floating ->
+                    options = com.example.data.local.BottomBarStyle.entries.toList(),
+                    selected = bottomBarStyle,
+                    onSelect = { style ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSetBottomBarFloating(floating)
-                    },
-                    labelProvider = { if (it) "شناور (Floating)" else "ثابت (Docked)" }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = p.border)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "نوار پایین مثلثی",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = p.textPrimary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "آزمایشی",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = p.onPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(p.primary)
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
+                        onSetBottomBarStyle(style)
+                        onSetTriangularBottomBar(style == com.example.data.local.BottomBarStyle.TRIANGULAR)
+                        if (style == com.example.data.local.BottomBarStyle.SMILE) {
+                            onSetBottomBarFloating(true)
                         }
-                        Text(
-                            text = "فاکتور بالا • نرخ راست • تنظیمات چپ • آیتم‌ها پایین",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = p.textTertiary
-                        )
-                    }
-                    SkeuoSwitch(
-                        checked = triangularBottomBar,
-                        onCheckedChange = { v ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetTriangularBottomBar(v)
+                    },
+                    labelProvider = { it.label }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = when (bottomBarStyle) {
+                        com.example.data.local.BottomBarStyle.LINEAR -> "چیدمان کلاسیک افقی در پایین صفحه"
+                        com.example.data.local.BottomBarStyle.TRIANGULAR -> "فاکتور بالا • نرخ راست • تنظیمات چپ • آیتم‌ها پایین"
+                        com.example.data.local.BottomBarStyle.SMILE -> "کپسول قوسی‌شکل پایین وسط برای دسترسی سریع‌تر شست"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.textTertiary
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = p.border)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 2) Second: Navigation Mode (شناور / ثابت) — Smile is floating-only
+                val isSmileMode = bottomBarStyle == com.example.data.local.BottomBarStyle.SMILE
+                Text(
+                    text = "حالت ناوبری",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = if (isSmileMode) 0.58f else 1f }
+                ) {
+                    SegmentedPillSelector(
+                        options = listOf(true, false),
+                        selected = if (isSmileMode) true else bottomBarFloating,
+                        onSelect = { floating ->
+                            if (!isSmileMode) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetBottomBarFloating(floating)
+                            }
                         },
-                        modifier = Modifier.testTag("triangular_bottom_bar_switch")
+                        labelProvider = { if (it) "شناور (Floating)" else "ثابت (Docked)" }
+                    )
+                }
+                if (isSmileMode) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "مدل «لبخند» فقط به‌صورت شناور فعال می‌شود",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.primary
                     )
                 }
             }
@@ -1565,7 +1566,7 @@ fun TemplateEditorScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 10.dp, end = 12.dp)
-                .width(137.dp)
+                .width(142.dp)
                 .onGloballyPositioned { coords ->
                     floatingCardCoordsRef[0] = coords
                 }
@@ -1601,7 +1602,7 @@ fun TemplateEditorScreen(
                     }
 
                     val scrolledPast = floatingTriggerLeadPx - inlineTopNow
-                    val travelDist = (inH * 0.62f).coerceAtLeast(180f)
+                    val travelDist = (inH * 0.65f).coerceAtLeast(190f)
                     val rawProgress = when {
                         firstIdx > 2 -> 1f
                         liveItem != null -> (scrolledPast / travelDist).coerceIn(0f, 1f)
@@ -1625,34 +1626,36 @@ fun TemplateEditorScreen(
                     }
 
                     val combinedAlpha = (enterAlpha * exitAlpha).coerceIn(0f, 1f)
-                    val ease = 1f - (1f - rawProgress) * (1f - rawProgress)
+                    // Monotonic smoothstep with zero initial/final derivative eliminates lift-off jitter
+                    val smooth = rawProgress * rawProgress * (3f - 2f * rawProgress)
 
                     val startScale = if (inW > 1f) {
                         (inW / floatingImageWidthPx).coerceIn(1f, 3.2f)
                     } else 1.4f
-                    val scale = startScale + (1f - startScale) * ease
+                    val scale = startScale + (1f - startScale) * smooth
 
+                    // Fixed lift-off anchor at floatingTriggerLeadPx (no feedback oscillation against scroll offset)
                     val startCardLeft = inLeft - floatingInnerPadHPx * startScale
-                    val startCardTop = inlineTopNow - imgTopInCard * startScale
+                    val startCardTop = (floatingTriggerLeadPx - imgTopInCard * startScale).coerceAtLeast(floatingPadTopPx)
                     val startTx = if (inW > 1f && rootW > 1f) (startCardLeft - floatingPadLeftPx) else 0f
-                    val startTy = if (liveItem != null && inW > 1f) (startCardTop - floatingPadTopPx) else 0f
+                    val startTy = if (inW > 1f) (startCardTop - floatingPadTopPx) else 0f
 
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale
                     scaleY = scale
-                    translationX = startTx * (1f - ease)
-                    translationY = startTy * (1f - ease)
+                    translationX = startTx * (1f - smooth)
+                    translationY = startTy * (1f - smooth)
                     alpha = combinedAlpha
                     shape = floatingShape
-                    shadowElevation = floatingElevationPx * combinedAlpha * (0.25f + 0.75f * ease)
+                    shadowElevation = floatingElevationPx * combinedAlpha * (0.25f + 0.75f * smooth)
                     clip = true
                 }
                 .testTag("floating_live_invoice_preview")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1998,8 +2001,8 @@ private fun LiveMiniInvoicePreview(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val phoneList = template.businessPhones()
             val hasContactIcons = template.showBusinessPhone && phoneList.isNotEmpty()
@@ -2288,7 +2291,7 @@ private fun LiveMiniInvoicePreview(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(22.dp)
+                                .height(18.dp)
                                 .border(0.6.dp, border, RoundedCornerShape(4.dp)),
                             contentAlignment = Alignment.TopCenter
                         ) {
