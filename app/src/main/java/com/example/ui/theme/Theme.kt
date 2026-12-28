@@ -6,10 +6,12 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppAccentPreset
 import com.example.data.model.AppThemeMode
 
 val LocalAppPalette = staticCompositionLocalOf<AppThemePalette> { BinancePalette }
@@ -22,9 +24,12 @@ object AppTheme {
 @Composable
 fun FactorTheme(
     themeMode: AppThemeMode = AppThemeMode.BINANCE,
+    accentPreset: AppAccentPreset? = null,
     content: @Composable () -> Unit
 ) {
-    val palette = paletteForMode(themeMode)
+    val palette = remember(themeMode, accentPreset) {
+        applyAccentOverride(paletteForMode(themeMode), accentPreset)
+    }
     val colorScheme = darkColorScheme(
         primary = palette.primary,
         onPrimary = palette.onPrimary,

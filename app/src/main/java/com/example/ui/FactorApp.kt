@@ -77,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,6 +95,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -165,10 +168,19 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val liquidGlassMagnifier by viewModel.liquidGlassMagnifier.collectAsStateWithLifecycle()
     val splashScreenEnabled by viewModel.splashScreenEnabled.collectAsStateWithLifecycle()
     val startupSplashAllowed by viewModel.startupSplashAllowed.collectAsStateWithLifecycle()
+    val savedAccentPreset by viewModel.appAccentPreset.collectAsStateWithLifecycle()
+    val livePreviewAccent by viewModel.livePreviewAccent.collectAsStateWithLifecycle()
+    val effectiveAccentColor = androidx.compose.ui.graphics.Color(
+        (livePreviewAccent ?: savedAccentPreset ?: com.example.ui.theme.defaultAccentForMode(appThemeMode)).primaryHex
+    )
+    val savedAccentColor = androidx.compose.ui.graphics.Color(
+        (savedAccentPreset ?: com.example.ui.theme.defaultAccentForMode(appThemeMode)).primaryHex
+    )
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
     val addServiceDraft by viewModel.addServiceDraft.collectAsStateWithLifecycle()
-    val density = LocalDensity.current
-    var blockHorizontalPagerDrag by remember { mutableStateOf(false) }
+    val radialPopupState = remember { com.example.ui.components.RadialAccentPopupState() }
+    var isDockScrubbing by remember { mutableStateOf(false) }
+    val scrubTargetPos = remember { mutableFloatStateOf(0f) }
     var splashDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val currentTabState by rememberUpdatedState(activeTab)
@@ -244,7 +256,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { page ->
-                if (!isPreviewOpenState) {
+                if (!isPreviewOpenState && !isDockScrubbing) {
                     val tab = tabs[page]
                     if (tab != currentTabState) {
                         viewModel.selectTab(tab)
@@ -253,10 +265,23 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
             }
     }
 
+    // Instagram-style live page scrubbing when dragging finger across the bottom dock
+    LaunchedEffect(isDockScrubbing) {
+        if (isDockScrubbing) {
+            pagerScrollJob?.cancel()
+            snapshotFlow { scrubTargetPos.floatValue }.collect { rawPos ->
+                val clamped = rawPos.coerceIn(0f, (tabs.size - 1).toFloat())
+                val page = kotlin.math.floor(clamped).toInt().coerceIn(0, tabs.lastIndex)
+                val offsetFrac = (clamped - page).coerceIn(0f, 1f)
+                pagerState.scrollToPage(page = page, pageOffsetFraction = offsetFrac)
+            }
+        }
+    }
+
     // Only react to external programmatic tab changes (skip if a tap scroll is already running)
     LaunchedEffect(activeTab) {
         val targetIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
-        if (!isPreviewOpenState && !pagerState.isScrollInProgress && pagerScrollJob?.isActive != true && pagerState.currentPage != targetIdx) {
+        if (!isPreviewOpenState && !isDockScrubbing && !pagerState.isScrollInProgress && pagerScrollJob?.isActive != true && pagerState.currentPage != targetIdx) {
             val distance = kotlin.math.abs(targetIdx - pagerState.currentPage).coerceAtLeast(1)
             pagerScrollJob = launch {
                 pagerState.animateScrollToPage(
@@ -285,7 +310,10 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
 
         // Keep Scaffold + HorizontalPager permanently mounted so opening/closing InvoicePreviewScreen
         // never tears down or glitches pager scroll state or touch dispatchers.
-        CompositionLocalProvider(LocalFloatingBottomClearance provides floatingClearance) {
+        CompositionLocalProvider(
+            LocalFloatingBottomClearance provides floatingClearance,
+            com.example.ui.components.LocalRadialAccentPopupState provides radialPopupState
+        ) {
         Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = if (isOverlayBottomBar) {
@@ -324,12 +352,24 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                 floating = false,
                                 style = bottomBarStyle,
                                 liquidGlassMagnifier = liquidGlassMagnifier,
-                                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
+                                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump && !isDockScrubbing,
                                 indicatorPosition = {
                                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
                                 },
-                                onSelectTab = selectTabSnappy
+                                onSelectTab = selectTabSnappy,
+                                onScrubStart = {
+                                    scrubTargetPos.floatValue = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(0f, (tabs.size - 1).toFloat())
+                                    isDockScrubbing = true
+                                },
+                                onScrubFraction = { pos ->
+                                    scrubTargetPos.floatValue = pos
+                                },
+                                onScrubEnd = { targetIdx ->
+                                    isDockScrubbing = false
+                                    selectTabSnappy(tabs[targetIdx.coerceIn(0, tabs.lastIndex)])
+                                }
                             )
                         }
                     }
@@ -373,61 +413,36 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                             }
                         }
 
-                        // Finger-following HorizontalPager in RTL with a directional drift gate:
-                        // Tolerates natural diagonal thumb drift during vertical scrolling so tabs only
-                        // swipe when the user makes a deliberate horizontal gesture.
-                        val minDecisionPx = with(density) { 14.dp.toPx() }
-                        val minHorizSwipePx = with(density) { 20.dp.toPx() }
-                        HorizontalPager(
-                            state = pagerState,
-                            beyondViewportPageCount = 1,
-                            userScrollEnabled = !isPreviewOpen && !isExportPickerOpen && !blockHorizontalPagerDrag,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(
-                                            requireUnconsumed = false,
-                                            pass = PointerEventPass.Initial
-                                        )
-                                        val startPos = down.position
-                                        var decided = false
-                                        blockHorizontalPagerDrag = false
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                            val change = event.changes.firstOrNull { it.id == down.id }
-                                                ?: event.changes.firstOrNull()
-                                                ?: break
-                                            if (!change.pressed) {
-                                                break
-                                            }
-                                            if (!decided) {
-                                                val dx = kotlin.math.abs(change.position.x - startPos.x)
-                                                val dy = kotlin.math.abs(change.position.y - startPos.y)
-                                                if (dx >= minDecisionPx || dy >= minDecisionPx) {
-                                                    decided = true
-                                                    // Only allow horizontal pager drag on a clearly horizontal swipe
-                                                    val isDeliberateHorizontal = dx >= minHorizSwipePx && dx > dy * 1.65f
-                                                    blockHorizontalPagerDrag = !isDeliberateHorizontal
-                                                }
-                                            }
-                                        }
-                                        blockHorizontalPagerDrag = false
-                                    }
-                                }
-                                .testTag("tab_swipe_container")
-                        ) { page ->
-                            val tab = tabs[page]
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter
-                            ) {
+                        // Finger-following HorizontalPager in RTL:
+                        // Elevated touchSlop ONLY on the pager lets vertical scrolling absorb gentle diagonal
+                        // drift naturally, while real horizontal swipes engage smoothly and never cancel mid-gesture.
+                        val baseViewConfig = LocalViewConfiguration.current
+                        val pagerViewConfig = remember(baseViewConfig) {
+                            object : ViewConfiguration by baseViewConfig {
+                                override val touchSlop: Float = baseViewConfig.touchSlop * 1.7f
+                            }
+                        }
+                        CompositionLocalProvider(LocalViewConfiguration provides pagerViewConfig) {
+                            HorizontalPager(
+                                state = pagerState,
+                                beyondViewportPageCount = if (splashDismissed || !startupSplashAllowed) 1 else 0,
+                                userScrollEnabled = !isPreviewOpen && !isExportPickerOpen && !radialPopupState.isOpen && !isDockScrubbing,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("tab_swipe_container")
+                            ) { page ->
+                                CompositionLocalProvider(LocalViewConfiguration provides baseViewConfig) {
+                                val tab = tabs[page]
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(max = 760.dp)
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.TopCenter
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .widthIn(max = 760.dp)
+                                    ) {
                                 when (tab) {
                                     AppTab.HOME -> HomeScreen(
                                         rateState = rateState,
@@ -489,6 +504,9 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         template = template,
                                         resetVersion = templateResetVersion,
                                         appThemeMode = appThemeMode,
+                                        activeAccentColor = effectiveAccentColor,
+                                        onPreviewAccent = viewModel::setLivePreviewAccent,
+                                        onCommitAccent = viewModel::commitAppAccentPreset,
                                         rateState = rateState,
                                         githubRepoUrl = githubRepoUrl,
                                         updateState = updateState,
@@ -552,6 +570,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                     )
                                 }
                                 }
+                                }
+                            }
                             }
                         }
                     }
@@ -569,12 +589,24 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 floating = effectiveBottomBarFloating,
                 style = bottomBarStyle,
                 liquidGlassMagnifier = liquidGlassMagnifier,
-                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump,
+                isPagerDragging = pagerState.isScrollInProgress && !isProgrammaticTriJump && !isDockScrubbing,
                 indicatorPosition = {
                     (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                         .coerceIn(0f, (tabs.size - 1).toFloat())
                 },
                 onSelectTab = selectTabSnappy,
+                onScrubStart = {
+                    scrubTargetPos.floatValue = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, (tabs.size - 1).toFloat())
+                    isDockScrubbing = true
+                },
+                onScrubFraction = { pos ->
+                    scrubTargetPos.floatValue = pos
+                },
+                onScrubEnd = { targetIdx ->
+                    isDockScrubbing = false
+                    selectTabSnappy(tabs[targetIdx.coerceIn(0, tabs.lastIndex)])
+                },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -616,6 +648,12 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 onFinished = { splashDismissed = true }
             )
         }
+
+        // Unclipped full-screen radial accent picker popup rendered above all content and dock
+        com.example.ui.components.RadialAccentPopupOverlay(
+            state = radialPopupState,
+            savedAccentColor = savedAccentColor
+        )
     }
 }
 

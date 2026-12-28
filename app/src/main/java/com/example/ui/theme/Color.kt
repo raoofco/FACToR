@@ -132,40 +132,40 @@ val BinancePalette = AppThemePalette(
  */
 val SoftGlassPalette = AppThemePalette(
     mode = AppThemeMode.SOFT_GLASS,
-    background = Color(0xFF0A101C),
-    surface = Color(0x28F2F6FF),
-    surfaceSolid = Color(0xF0151F33),
-    surfaceElevated = Color(0x3DF4F8FF),
-    surfaceHigher = Color(0x52FFFFFF),
-    well = Color(0x47070D19),
-    dockBackground = Color(0x5E19243A),
-    border = Color(0x57E8F1FF),
-    cardBorderTop = Color(0xCCFFFFFF),
-    cardBorderBottom = Color(0x66A7CCFF),
+    background = Color(0xFF070C1A),
+    surface = Color(0x36DCE8FF),
+    surfaceSolid = Color(0xF013203A),
+    surfaceElevated = Color(0x48E8F1FF),
+    surfaceHigher = Color(0x5EFFFFFF),
+    well = Color(0x55060C18),
+    dockBackground = Color(0x6E162642),
+    border = Color(0x75CBE2FF),
+    cardBorderTop = Color(0xE0FFFFFF),
+    cardBorderBottom = Color(0x8090BFFF),
     primary = Color(0xFFFCD535),
     primaryEnd = Color(0xFFF0B90B),
     onPrimary = Color(0xFF14161D),
-    secondary = Color(0xFFFDE68A),
+    secondary = Color(0xFF93C5FD),
     accentContainer = Color(0x36FCD535),
-    navIndicator = Color(0x40FFFFFF),
+    navIndicator = Color(0x44FFFFFF),
     positive = Color(0xFF6EE7B7),
     positiveContainer = Color(0x3310B981),
     danger = Color(0xFFFDA4AF),
     dangerContainer = Color(0x33F43F5E),
     gold = Color(0xFFFCD535),
     textPrimary = Color(0xFFF8FAFF),
-    textSecondary = Color(0xFFD8E2F5),
-    textTertiary = Color(0xFFA2B3D4),
+    textSecondary = Color(0xFFD8E4FA),
+    textTertiary = Color(0xFFA0B6DA),
     cardRadius = 26.dp,
     buttonRadius = 22.dp,
     dockRadius = 34.dp,
     wellRadius = 16.dp,
     isGlass = true,
     showAmbientOrbs = true,
-    orbColor1 = Color(0xFF75C6FF),
-    orbColor2 = Color(0xFFB394FF),
-    orbColor3 = Color(0xFFFDE68A),
-    orbColor4 = Color(0xFF5EEAD4)
+    orbColor1 = Color(0xFF38BDF8),
+    orbColor2 = Color(0xFFA78BFA),
+    orbColor3 = Color(0xFF2DD4BF),
+    orbColor4 = Color(0xFF60A5FA)
 )
 
 /**
@@ -173,20 +173,20 @@ val SoftGlassPalette = AppThemePalette(
  */
 val FlutterPalette = AppThemePalette(
     mode = AppThemeMode.FLUTTER,
-    background = Color(0xFF0B1220),
-    surface = Color(0xFF131C2E),
-    surfaceSolid = Color(0xFF131C2E),
-    surfaceElevated = Color(0xFF1C2942),
-    surfaceHigher = Color(0xFF243452),
-    well = Color(0xFF0E1626),
-    dockBackground = Color(0xFF101829),
-    border = Color(0xFF243350),
-    cardBorderTop = Color(0xFF31476E),
-    cardBorderBottom = Color(0xFF1B2740),
+    background = Color(0xFF071529),
+    surface = Color(0xFF0F2542),
+    surfaceSolid = Color(0xFF0F2542),
+    surfaceElevated = Color(0xFF17365E),
+    surfaceHigher = Color(0xFF21487A),
+    well = Color(0xFF050F1E),
+    dockBackground = Color(0xFA0A1B33),
+    border = Color(0xFF234978),
+    cardBorderTop = Color(0xFF3467A6),
+    cardBorderBottom = Color(0xFF183354),
     primary = Color(0xFFFCD535),
     primaryEnd = Color(0xFFF0B90B),
-    onPrimary = Color(0xFF0B1220),
-    secondary = Color(0xFFF0B90B),
+    onPrimary = Color(0xFF071529),
+    secondary = Color(0xFF7CC4FA),
     accentContainer = Color(0x29FCD535),
     navIndicator = Color(0x26FCD535),
     positive = Color(0xFF00D2A0),
@@ -194,12 +194,12 @@ val FlutterPalette = AppThemePalette(
     danger = Color(0xFFFF6B7A),
     dangerContainer = Color(0xFF381922),
     gold = Color(0xFFFCD535),
-    textPrimary = Color(0xFFEAF2FF),
-    textSecondary = Color(0xFF9FB2CC),
-    textTertiary = Color(0xFF677B98),
-    cardRadius = 20.dp,
-    buttonRadius = 16.dp,
-    dockRadius = 24.dp,
+    textPrimary = Color(0xFFEAF4FF),
+    textSecondary = Color(0xFF9AC0E8),
+    textTertiary = Color(0xFF5E84AD),
+    cardRadius = 22.dp,
+    buttonRadius = 18.dp,
+    dockRadius = 26.dp,
     wellRadius = 14.dp,
     isGlass = false,
     showAmbientOrbs = false,
@@ -253,20 +253,20 @@ val RustPalette = AppThemePalette(
  */
 val ReactPalette = AppThemePalette(
     mode = AppThemeMode.REACT,
-    background = Color(0xFF16181D),
-    surface = Color(0xFF23272F),
-    surfaceSolid = Color(0xFF23272F),
-    surfaceElevated = Color(0xFF2D333E),
-    surfaceHigher = Color(0xFF373E4B),
-    well = Color(0xFF111317),
-    dockBackground = Color(0xFA191C22),
-    border = Color(0xFF343A46),
-    cardBorderTop = Color(0xFF424A59),
-    cardBorderBottom = Color(0xFF2A2F3A),
+    background = Color(0xFF1D222B),
+    surface = Color(0xFF2A313D),
+    surfaceSolid = Color(0xFF2A313D),
+    surfaceElevated = Color(0xFF363F4E),
+    surfaceHigher = Color(0xFF424D5F),
+    well = Color(0xFF161A21),
+    dockBackground = Color(0xFA222833),
+    border = Color(0xFF434D5E),
+    cardBorderTop = Color(0xFF566378),
+    cardBorderBottom = Color(0xFF323A47),
     primary = Color(0xFFFCD535),
     primaryEnd = Color(0xFFF0B90B),
     onPrimary = Color(0xFF16181D),
-    secondary = Color(0xFFF0B90B),
+    secondary = Color(0xFF61DAFB),
     accentContainer = Color(0x29FCD535),
     navIndicator = Color(0x26FCD535),
     positive = Color(0xFF46C98E),
@@ -275,9 +275,9 @@ val ReactPalette = AppThemePalette(
     dangerContainer = Color(0xFF331B1E),
     gold = Color(0xFFFCD535),
     textPrimary = Color(0xFFF6F7F9),
-    textSecondary = Color(0xFF99A1B3),
-    textTertiary = Color(0xFF6B7280),
-    cardRadius = 16.dp,
+    textSecondary = Color(0xFFAFB8CA),
+    textTertiary = Color(0xFF7B8599),
+    cardRadius = 15.dp,
     buttonRadius = 12.dp,
     dockRadius = 20.dp,
     wellRadius = 12.dp,
@@ -295,6 +295,30 @@ fun paletteForMode(mode: AppThemeMode): AppThemePalette = when (mode) {
     AppThemeMode.RUST -> RustPalette
     AppThemeMode.REACT -> ReactPalette
 }
+
+fun applyAccentOverride(
+    base: AppThemePalette,
+    accent: com.example.data.model.AppAccentPreset?
+): AppThemePalette {
+    if (accent == null) return base
+    val primaryColor = Color(accent.primaryHex)
+    val endColor = Color(accent.endHex)
+    val secondaryColor = Color(accent.secondaryHex)
+    val onPrimaryColor = if (accent.darkOnPrimary) Color(0xFF101318) else Color(0xFFFFFFFF)
+    return base.copy(
+        primary = primaryColor,
+        primaryEnd = endColor,
+        onPrimary = onPrimaryColor,
+        secondary = secondaryColor,
+        accentContainer = primaryColor.copy(alpha = if (base.isGlass) 0.24f else 0.17f),
+        navIndicator = if (base.isGlass) primaryColor.copy(alpha = 0.26f) else primaryColor.copy(alpha = 0.16f),
+        gold = primaryColor
+    )
+}
+
+fun defaultAccentForMode(mode: AppThemeMode): com.example.data.model.AppAccentPreset =
+    if (mode == AppThemeMode.RUST) com.example.data.model.AppAccentPreset.RUST_ORANGE
+    else com.example.data.model.AppAccentPreset.YELLOW
 
 // Legacy top-level defaults mapped cleanly to exact Binance Android palette
 val OledBlack = BinancePalette.background

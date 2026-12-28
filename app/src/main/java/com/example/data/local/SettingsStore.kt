@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppAccentPreset
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.map
 
 data class StartupSnapshot(
     val themeMode: AppThemeMode,
+    val accentPreset: AppAccentPreset?,
     val githubRepoUrl: String,
     val rateState: RateState,
     val template: InvoiceTemplate,
@@ -53,6 +55,7 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val APP_ACCENT_PRESET = stringPreferencesKey("app_accent_preset")
         val SERVICES_CATALOG_V2_SEEDED = booleanPreferencesKey("services_catalog_v2_seeded")
         val SERVICES_CATALOG_V3_SEEDED = booleanPreferencesKey("services_catalog_v3_seeded")
         val SERVICES_CATALOG_V4_SYNCED = booleanPreferencesKey("services_catalog_v4_synced")
@@ -121,6 +124,10 @@ class SettingsStore(private val context: Context) {
         AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name)
     }
 
+    val appAccentPresetFlow: Flow<AppAccentPreset?> = context.dataStore.data.map { p ->
+        AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET])
+    }
+
     val catalogV2SeededFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.SERVICES_CATALOG_V2_SEEDED] ?: false
     }
@@ -185,6 +192,13 @@ class SettingsStore(private val context: Context) {
     suspend fun saveAppThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { p ->
             p[Keys.APP_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun saveAppAccentPreset(preset: AppAccentPreset?) {
+        context.dataStore.edit { p ->
+            if (preset == null) p.remove(Keys.APP_ACCENT_PRESET)
+            else p[Keys.APP_ACCENT_PRESET] = preset.name
         }
     }
 
@@ -365,6 +379,7 @@ class SettingsStore(private val context: Context) {
         val savePass = p[Keys.WEBDAV_SAVE_PASSWORD] ?: false
         return StartupSnapshot(
             themeMode = AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name),
+            accentPreset = AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET]),
             githubRepoUrl = p[Keys.GITHUB_REPO_URL]?.takeIf { it.isNotBlank() }
                 ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO,
             rateState = parseRateState(p),

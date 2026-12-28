@@ -61,8 +61,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -117,10 +123,14 @@ fun FactorBottomDock(
     isPagerDragging: Boolean = false,
     indicatorPosition: () -> Float,
     onSelectTab: (AppTab) -> Unit,
+    onScrubStart: () -> Unit = {},
+    onScrubFraction: (Float) -> Unit = {},
+    onScrubEnd: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val useMagnifier = p.isGlass && liquidGlassMagnifier
     val effectiveFloating = if (style == BottomBarStyle.SMILE) true else floating
@@ -172,6 +182,9 @@ fun FactorBottomDock(
             pillShape = pillShape,
             onTriggerIconSpin = ::triggerIconSpin,
             onSelectTab = onSelectTab,
+            onScrubStart = onScrubStart,
+            onScrubFraction = onScrubFraction,
+            onScrubEnd = onScrubEnd,
             modifier = modifier
         )
         return
@@ -180,6 +193,7 @@ fun FactorBottomDock(
     val activeLinearIdx = destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
     val linearPos = remember { Animatable(activeLinearIdx.toFloat()) }
     var linearJob by remember { mutableStateOf<Job?>(null) }
+    var isScrubbingDock by remember { mutableStateOf(false) }
 
     fun launchLinearJump(targetIdx: Int) {
         val current = linearPos.value
@@ -203,9 +217,9 @@ fun FactorBottomDock(
         }
     }
 
-    // Sync Linear indicator live during manual finger drag on HorizontalPager
-    LaunchedEffect(isPagerDragging) {
-        if (isPagerDragging) {
+    // Sync Linear indicator live during manual finger drag on HorizontalPager (skip when user scrubs the dock directly)
+    LaunchedEffect(isPagerDragging, isScrubbingDock) {
+        if (isPagerDragging && !isScrubbingDock) {
             linearJob?.cancel()
             var prevPos = indicatorPosition()
             snapshotFlow { indicatorPosition() }.collect { curr ->
@@ -228,8 +242,8 @@ fun FactorBottomDock(
     }
 
     // Keep synced on external programmatic tab changes (e.g. from buttons inside pages)
-    LaunchedEffect(activeLinearIdx, isPagerDragging) {
-        if (!isPagerDragging && linearJob?.isActive != true && abs(linearPos.value - activeLinearIdx) > 0.01f) {
+    LaunchedEffect(activeLinearIdx, isPagerDragging, isScrubbingDock) {
+        if (!isPagerDragging && !isScrubbingDock && linearJob?.isActive != true && abs(linearPos.value - activeLinearIdx) > 0.01f) {
             launchLinearJump(activeLinearIdx)
         }
     }
@@ -289,6 +303,63 @@ fun FactorBottomDock(
                                 .border(1.dp, SolidColor(p.border), smileShape)
                         }
                     )
+                    .pointerInput(destinations.size, isRtl) {
+                        val scrubSlopPx = 8.dp.toPx()
+                        val maxIdx = (destinations.size - 1).coerceAtLeast(1).toFloat()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val start = down.position
+                            var scrubbing = false
+                            var lastRounded = activeLinearIdx
+                            var lastPos = linearPos.value
+                            val pad = (smileThicknessPx * 0.58f).coerceAtMost(size.width * 0.18f)
+                            val span = (size.width - pad * 2f).coerceAtLeast(1f)
+
+                            fun xToPos(x: Float): Float {
+                                val u = ((x - pad) / span).coerceIn(0f, 1f)
+                                val logical = if (isRtl) 1f - u else u
+                                return logical * maxIdx
+                            }
+
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) {
+                                    if (scrubbing) change.consume()
+                                    break
+                                }
+                                if (!scrubbing) {
+                                    if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                        scrubbing = true
+                                        isScrubbingDock = true
+                                        linearJob?.cancel()
+                                        onScrubStart()
+                                    }
+                                }
+                                if (scrubbing) {
+                                    change.consume()
+                                    val pos = xToPos(change.position.x)
+                                    lastPos = pos
+                                    scope.launch { linearPos.snapTo(pos) }
+                                    onScrubFraction(pos)
+                                    val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                    if (rounded != lastRounded) {
+                                        lastRounded = rounded
+                                        triggerIconSpin(rounded)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            }
+                            if (scrubbing) {
+                                val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                isScrubbingDock = false
+                                launchLinearJump(target)
+                                onScrubEnd(target)
+                            }
+                        }
+                    }
             ) {
                 val widthPx = with(density) { maxWidth.toPx() }
                 val heightPx = with(density) { maxHeight.toPx() }
@@ -363,6 +434,7 @@ fun FactorBottomDock(
     } else 0.dp
     val outerPadV = if (effectiveFloating) 10.dp else 0.dp
 
+    val isRtlLinear = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -401,6 +473,63 @@ fun FactorBottomDock(
                             .padding(5.dp)
                     } else {
                         base.padding(horizontal = 4.dp, vertical = 4.dp)
+                    }
+                }
+                .pointerInput(destinations.size, isRtlLinear) {
+                    val scrubSlopPx = 8.dp.toPx()
+                    val maxIdx = (destinations.size - 1).coerceAtLeast(1).toFloat()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = down.position
+                        var scrubbing = false
+                        var lastRounded = activeLinearIdx
+                        var lastPos = linearPos.value
+                        val slot = (size.width / destinations.size.coerceAtLeast(1).toFloat()).coerceAtLeast(1f)
+                        val halfSlot = slot * 0.5f
+
+                        fun xToPos(x: Float): Float {
+                            val clamped = ((x - halfSlot) / (size.width - slot).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val frac = if (isRtlLinear) 1f - clamped else clamped
+                            return frac * maxIdx
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) {
+                                if (scrubbing) change.consume()
+                                break
+                            }
+                            if (!scrubbing) {
+                                if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                    scrubbing = true
+                                    isScrubbingDock = true
+                                    linearJob?.cancel()
+                                    onScrubStart()
+                                }
+                            }
+                            if (scrubbing) {
+                                change.consume()
+                                val pos = xToPos(change.position.x)
+                                lastPos = pos
+                                scope.launch { linearPos.snapTo(pos) }
+                                onScrubFraction(pos)
+                                val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                if (rounded != lastRounded) {
+                                    lastRounded = rounded
+                                    triggerIconSpin(rounded)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        }
+                        if (scrubbing) {
+                            val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                            isScrubbingDock = false
+                            launchLinearJump(target)
+                            onScrubEnd(target)
+                        }
                     }
                 }
         ) {
@@ -488,12 +617,17 @@ private fun TriangularBottomDock(
     pillShape: Shape,
     onTriggerIconSpin: (Int) -> Unit,
     onSelectTab: (AppTab) -> Unit,
+    onScrubStart: () -> Unit = {},
+    onScrubFraction: (Float) -> Unit = {},
+    onScrubEnd: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = AppTheme.palette
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var isScrubbingTri by remember { mutableStateOf(false) }
 
     val homeIdx = destinations.indexOfFirst { it.tab == AppTab.HOME }.coerceAtLeast(0)
     val servicesIdx = destinations.indexOfFirst { it.tab == AppTab.SERVICES }.coerceAtLeast(1)
@@ -552,8 +686,8 @@ private fun TriangularBottomDock(
     }
 
     // Keep synced on external programmatic tab changes or after manual drag settles
-    LaunchedEffect(activeIdx, isPagerDragging) {
-        if (!isPagerDragging && directJob?.isActive != true) {
+    LaunchedEffect(activeIdx, isPagerDragging, isScrubbingTri) {
+        if (!isPagerDragging && !isScrubbingTri && directJob?.isActive != true) {
             val to = anchorFraction(activeIdx)
             if (hypot(to.x - directAnchor.value.x, to.y - directAnchor.value.y) > 0.005f) {
                 launchDirectJump(activeIdx)
@@ -562,8 +696,8 @@ private fun TriangularBottomDock(
     }
 
     // During manual finger horizontal drag, sync the 2D indicator with the live pager offset
-    LaunchedEffect(isPagerDragging) {
-        if (isPagerDragging) {
+    LaunchedEffect(isPagerDragging, isScrubbingTri) {
+        if (isPagerDragging && !isScrubbingTri) {
             directJob?.cancel()
             snapshotFlow { indicatorPosition() }.collect { pos ->
                 directAnchor.snapTo(lerpVisualAnchor(pos))
@@ -660,6 +794,89 @@ private fun TriangularBottomDock(
                         }
                     }
                 }
+                .pointerInput(destinations.size, isRtl) {
+                    val scrubSlopPx = 8.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = down.position
+                        var scrubbing = false
+                        var lastNearest = activeIdx
+                        val w = size.width.coerceAtLeast(1).toFloat()
+                        val h = size.height.coerceAtLeast(1).toFloat()
+
+                        fun touchToAnchorAndPos(pt: Offset): Pair<Offset, Float> {
+                            // Convert touch into LTR visual fraction space
+                            val vx = (pt.x / w).coerceIn(0.22f, 0.78f)
+                            val vy = (pt.y / h).coerceIn(0.28f, 0.84f)
+                            val visualPt = Offset(vx, vy)
+                            val nearestIdx = destinations.indices.minByOrNull { i ->
+                                val a = anchorFraction(i)
+                                hypot(visualPt.x - a.x, visualPt.y - a.y)
+                            } ?: activeIdx
+                            // Continuous tab fraction between the two closest anchors
+                            val sorted = destinations.indices.sortedBy { i ->
+                                val a = anchorFraction(i)
+                                hypot(visualPt.x - a.x, visualPt.y - a.y)
+                            }
+                            val i0 = sorted[0]
+                            val i1 = sorted.getOrElse(1) { i0 }
+                            val a0 = anchorFraction(i0)
+                            val a1 = anchorFraction(i1)
+                            val abx = a1.x - a0.x
+                            val aby = a1.y - a0.y
+                            val abLenSq = abx * abx + aby * aby
+                            val t = if (abLenSq > 0.0001f) {
+                                (((visualPt.x - a0.x) * abx + (visualPt.y - a0.y) * aby) / abLenSq).coerceIn(0f, 1f)
+                            } else 0f
+                            val clampedPos = (i0 + (i1 - i0) * t).coerceIn(0f, (destinations.size - 1).toFloat())
+                            val snappedPt = Offset(a0.x + abx * t, a0.y + aby * t)
+                            return if (hypot(visualPt.x - snappedPt.x, visualPt.y - snappedPt.y) < 0.16f) {
+                                snappedPt to clampedPos
+                            } else {
+                                visualPt to nearestIdx.toFloat()
+                            }
+                        }
+
+                        var lastPos = activeIdx.toFloat()
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) {
+                                if (scrubbing) change.consume()
+                                break
+                            }
+                            if (!scrubbing) {
+                                if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                    scrubbing = true
+                                    isScrubbingTri = true
+                                    directJob?.cancel()
+                                    onScrubStart()
+                                }
+                            }
+                            if (scrubbing) {
+                                change.consume()
+                                val (anchorPt, pos) = touchToAnchorAndPos(change.position)
+                                lastPos = pos
+                                scope.launch { directAnchor.snapTo(anchorPt) }
+                                onScrubFraction(pos)
+                                val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                if (rounded != lastNearest) {
+                                    lastNearest = rounded
+                                    onTriggerIconSpin(rounded)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        }
+                        if (scrubbing) {
+                            val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                            isScrubbingTri = false
+                            launchDirectJump(target)
+                            onScrubEnd(target)
+                        }
+                    }
+                }
                 .testTag("triangular_bottom_bar")
         ) {
             val wPx = with(density) { maxWidth.toPx() }
@@ -752,14 +969,14 @@ private fun ActiveIndicatorPill(
             .clip(pillShape)
             .then(
                 if (useMagnifier) {
-                    val magnifierBgBrush = remember {
+                    val magnifierBgBrush = remember(p.primary) {
                         Brush.verticalGradient(
-                            colors = listOf(Color(0x66FFFFFF), Color(0x28D6E8FF), Color(0x36FCD535))
+                            colors = listOf(Color(0x66FFFFFF), Color(0x28D6E8FF), p.primary.copy(alpha = 0.22f))
                         )
                     }
-                    val magnifierBorderBrush = remember {
+                    val magnifierBorderBrush = remember(p.primary) {
                         Brush.linearGradient(
-                            colors = listOf(Color(0xE6FFFFFF), Color(0x66B4DCFF), Color(0xAAFCD535))
+                            colors = listOf(Color(0xE6FFFFFF), Color(0x66B4DCFF), p.primary.copy(alpha = 0.68f))
                         )
                     }
                     Modifier

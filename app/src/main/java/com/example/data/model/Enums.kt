@@ -59,10 +59,10 @@ enum class PdfTheme(val label: String) {
 
 enum class AppThemeMode(val label: String, val subtitle: String) {
     BINANCE("Binance", "پالت دقیق اندروید بایننس"),
-    SOFT_GLASS("Liquid Glass", "شیشه مایع شفاف با عدسی ذره‌بین"),
-    FLUTTER("Flutter", "مدرن سرمه‌ای فلاتر با اکسنت زرد"),
-    RUST("Rust", "صنعتی زغالی و نارنجی مسی"),
-    REACT("React", "تیره ذغالی React با اکسنت زرد");
+    SOFT_GLASS("Liquid Glass", "شیشه مایع نورانی با هاله آبی و بنفش"),
+    FLUTTER("Flutter", "سرمه‌ای-آسمانی عمیق با لبه‌های گرد مدرن"),
+    RUST("Rust", "صنعتی زغالی گرم و نارنجی مسی"),
+    REACT("React", "خاکستری-سربی خنک با کنتراست واضح");
 
     companion object {
         fun fromName(name: String): AppThemeMode = when (name) {
@@ -73,18 +73,41 @@ enum class AppThemeMode(val label: String, val subtitle: String) {
     }
 }
 
+enum class AppAccentPreset(
+    val label: String,
+    val primaryHex: Long,
+    val endHex: Long,
+    val secondaryHex: Long,
+    val darkOnPrimary: Boolean
+) {
+    YELLOW("زرد", 0xFFFCD535, 0xFFF0B90B, 0xFFF0B90B, darkOnPrimary = true),
+    RUST_ORANGE("نارنجی Rust", 0xFFF46623, 0xFFCE422B, 0xFFDEA584, darkOnPrimary = false),
+    FLUXDOWN_BLUE("آبی FluxDown", 0xFF2F81F7, 0xFF1A5FD1, 0xFF79C0FF, darkOnPrimary = false),
+    MATRIX_GREEN("سبز ماتریکسی", 0xFF00E676, 0xFF00B248, 0xFF69F0AE, darkOnPrimary = true),
+    YOUTUBE_RED("قرمز YouTube", 0xFFFF0033, 0xFFCC0029, 0xFFFF6B81, darkOnPrimary = false),
+    JASMINE_PURPLE("بنفش یاسمنی", 0xFFB388FF, 0xFF8B5CF6, 0xFFD6BCFA, darkOnPrimary = true);
+
+    companion object {
+        fun fromName(name: String?): AppAccentPreset? =
+            if (name.isNullOrBlank()) null else entries.firstOrNull { it.name == name }
+    }
+}
+
 data class InvoiceAccentOption(
     val name: String,
     val hex: Long,
-    val lightTintHex: Long
+    val lightTintHex: Long,
+    val darkCheck: Boolean = false
 )
 
 val InvoiceAccentPalette = listOf(
-    InvoiceAccentOption("زرد طلایی", 0xFFD99B00, 0xFFFFF8E1),
-    InvoiceAccentOption("مشکی کلاسیک", 0xFF18181B, 0xFFF4F4F5),
-    InvoiceAccentOption("آبی نفتی", 0xFF0F4C81, 0xFFEFF6FF),
-    InvoiceAccentOption("سبز زمردی", 0xFF047857, 0xFFECFDF5),
-    InvoiceAccentOption("زرشکی", 0xFF9F1239, 0xFFFFF1F2),
+    InvoiceAccentOption("زرد", 0xFFFCD535, 0xFFFFFBEB, darkCheck = true),
+    InvoiceAccentOption("نارنجی Rust", 0xFFF46623, 0xFFFFF1EB, darkCheck = false),
+    InvoiceAccentOption("آبی FluxDown", 0xFF2F81F7, 0xFFEFF6FF, darkCheck = false),
+    InvoiceAccentOption("سبز ماتریکسی", 0xFF00E676, 0xFFECFDF5, darkCheck = true),
+    InvoiceAccentOption("قرمز YouTube", 0xFFFF0033, 0xFFFFF1F2, darkCheck = false),
+    InvoiceAccentOption("بنفش یاسمنی", 0xFFB388FF, 0xFFF5F3FF, darkCheck = true),
+    InvoiceAccentOption("مشکی کلاسیک", 0xFF18181B, 0xFFF4F4F5, darkCheck = false),
 )
 
 data class RateState(
@@ -130,7 +153,7 @@ data class InvoiceTemplate(
     val nextInvoiceNumber: Int = 1001,
     val footerNote: String = "اعتبار این پیش‌فاکتور تا پایان امروز می‌باشد.",
     val defaultPaperSize: PaperSize = PaperSize.A4,
-    val accentColorHex: Long = 0xFFD99B00,
+    val accentColorHex: Long = 0xFFFCD535,
     val headerStyle: HeaderStyle = HeaderStyle.MODERN,
     val fontScalePreset: FontScalePreset = FontScalePreset.NORMAL,
     val pdfTheme: PdfTheme = PdfTheme.PRINT_LIGHT,

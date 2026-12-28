@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,8 +87,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -110,14 +113,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.SubcomposeAsyncImage
 import com.example.BuildConfig
 import com.example.data.cloud.CloudAccountUiState
+import com.example.data.model.AppAccentPreset
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
 import com.example.data.model.InvoiceAccentPalette
 import com.example.data.model.InvoiceTemplate
+import com.example.ui.components.RadialAccentOrbAnchor
 import com.example.data.model.PaperSize
 import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
@@ -151,6 +159,9 @@ fun TemplateEditorScreen(
     template: InvoiceTemplate,
     resetVersion: Int,
     appThemeMode: AppThemeMode,
+    activeAccentColor: Color = Color(0xFFFCD535),
+    onPreviewAccent: (AppAccentPreset?) -> Unit = {},
+    onCommitAccent: (AppAccentPreset) -> Unit = {},
     rateState: RateState,
     githubRepoUrl: String,
     updateState: UpdateCheckResult,
@@ -268,6 +279,24 @@ fun TemplateEditorScreen(
     var cachedPreviewRate by remember { mutableStateOf<Long?>(null) }
     var cachedIsFullRes by remember { mutableStateOf(false) }
     var inlineCaptureTick by remember { mutableIntStateOf(0) }
+    var resumeCaptureEpoch by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Invalidate hardware-backed GraphicsLayer snapshot across app background/resume (Recents)
+    // so the floating preview never displays a stale white or solid-color corrupted texture.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_RESUME) {
+                cachedPreviewBitmap = null
+                cachedPreviewTemplate = null
+                cachedPreviewRate = null
+                cachedIsFullRes = false
+                resumeCaptureEpoch++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val activeAspectRatio = if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
     val floatingTargetWidthPx = with(density) { 142.dp.toPx() }
@@ -318,15 +347,16 @@ fun TemplateEditorScreen(
         }
     }
 
-    // Re-capture cached bitmap from the inline preview on settings/rate change or after initial layout.
-    LaunchedEffect(template, rateState.activeRateToman, inlineCaptureTick) {
+    // Re-capture cached bitmap from the inline preview on settings/rate change or after resume.
+    LaunchedEffect(template, rateState.activeRateToman, inlineCaptureTick, resumeCaptureEpoch) {
+        withFrameNanos { }
         withFrameNanos { }
         withFrameNanos { }
         val inW = previewAnchor[4]
         val inH = previewAnchor[5]
         if (inW > 1f && inH > 1f && inlineGraphicsLayer.size.width > 0 && inlineGraphicsLayer.size.height > 0) {
-            val bmp = runCatching { inlineGraphicsLayer.toImageBitmap() }.getOrNull()
-            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+            val bmp = runCatching { inlineGraphicsLayer.toImageBitmap() }.getOrNull()?.let(::sanitizePreviewBitmap)
+            if (bmp != null) {
                 cachedPreviewBitmap = bmp
                 cachedPreviewTemplate = template
                 cachedPreviewRate = rateState.activeRateToman
@@ -430,7 +460,20 @@ fun TemplateEditorScreen(
                                 )
                             }
                             if (rowModes.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+                                // Directly underneath the Rust theme card: draggable radial accent color popup orb
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(68.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    RadialAccentOrbAnchor(
+                                        activeColor = activeAccentColor,
+                                        onPreviewAccent = onPreviewAccent,
+                                        onCommitAccent = onCommitAccent,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                         }
                     }
@@ -961,27 +1004,36 @@ fun TemplateEditorScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text("رنگ تاکیدی فاکتور", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    InvoiceAccentPalette.forEachIndexed { idx, option ->
-                        val isSelected = template.accentColorHex == option.hex
-                        PaperTexturedAccentSwatch(
-                            baseColor = Color(option.hex),
-                            isSelected = isSelected,
-                            contentDescription = option.name,
-                            seedOffset = idx * 97 + 13,
-                            darkCheck = option.hex == 0xFFD99B00L,
-                            unselectedBorder = p.border,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onUpdateTemplate { it.copy(accentColorHex = option.hex) }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("accent_${option.hex}")
-                        )
+                val accentRows = remember { InvoiceAccentPalette.chunked(4) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    accentRows.forEachIndexed { rowIdx, rowOptions ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowOptions.forEachIndexed { colIdx, option ->
+                                val idx = rowIdx * 4 + colIdx
+                                val isSelected = template.accentColorHex == option.hex
+                                PaperTexturedAccentSwatch(
+                                    baseColor = Color(option.hex),
+                                    isSelected = isSelected,
+                                    contentDescription = option.name,
+                                    seedOffset = idx * 97 + 13,
+                                    darkCheck = option.darkCheck,
+                                    unselectedBorder = p.border,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUpdateTemplate { it.copy(accentColorHex = option.hex) }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("accent_${option.hex}")
+                                )
+                            }
+                            repeat(4 - rowOptions.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -1062,11 +1114,11 @@ fun TemplateEditorScreen(
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text("رفتار برنامه و انیمیشن‌ها", style = MaterialTheme.typography.titleSmall, color = p.primary, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
-                TemplateSwitchRow("بروزرسانی خودکار از TGJU هنگام بازشدن", rateState.autoFetchOnStart) { v ->
+                TemplateSwitchRow("بروزرسانی خودکار قیمت دلار هنگام باز شدن", rateState.autoFetchOnStart) { v ->
                     onSetAutoFetch(v)
                 }
                 HorizontalDivider(color = p.border)
-                TemplateSwitchRow("انیمیشن ورود (تبدیل ۱۰۰۰ تومانی به دلار)", splashScreenEnabled) { v ->
+                TemplateSwitchRow("انیمیشن ورود", splashScreenEnabled) { v ->
                     onSetSplashScreenEnabled(v)
                 }
                 HorizontalDivider(color = p.border)
@@ -1085,11 +1137,8 @@ fun TemplateEditorScreen(
                     selected = bottomBarStyle,
                     onSelect = { style ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        // Single atomic DataStore write (avoids race that bounced Smile back to Linear)
                         onSetBottomBarStyle(style)
-                        onSetTriangularBottomBar(style == com.example.data.local.BottomBarStyle.TRIANGULAR)
-                        if (style == com.example.data.local.BottomBarStyle.SMILE) {
-                            onSetBottomBarFloating(true)
-                        }
                     },
                     labelProvider = { it.label }
                 )
@@ -1540,14 +1589,15 @@ fun TemplateEditorScreen(
             cachedPreviewRate == rateState.activeRateToman
 
         // If the user edits settings while scrolled down (inline preview off-screen), capture from
-        // the floating live render once and switch back to the cached bitmap immediately.
-        LaunchedEffect(isSnapshotFresh, template, rateState.activeRateToman) {
+        // the floating live render once and validate pixel variance before switching to cached bitmap.
+        LaunchedEffect(isSnapshotFresh, template, rateState.activeRateToman, resumeCaptureEpoch) {
             if (!isSnapshotFresh) {
                 withFrameNanos { }
                 withFrameNanos { }
+                withFrameNanos { }
                 if (floatingGraphicsLayer.size.width > 0 && floatingGraphicsLayer.size.height > 0) {
-                    val bmp = runCatching { floatingGraphicsLayer.toImageBitmap() }.getOrNull()
-                    if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                    val bmp = runCatching { floatingGraphicsLayer.toImageBitmap() }.getOrNull()?.let(::sanitizePreviewBitmap)
+                    if (bmp != null) {
                         cachedPreviewBitmap = bmp
                         cachedPreviewTemplate = template
                         cachedPreviewRate = rateState.activeRateToman
@@ -1557,12 +1607,8 @@ fun TemplateEditorScreen(
             }
         }
 
-        Surface(
-            onClick = { if (isFloatingInteractive) onOpenSamplePreview() },
-            enabled = isFloatingInteractive,
-            shape = floatingShape,
-            color = p.surfaceSolid.copy(alpha = 0.96f),
-            border = BorderStroke(1.2.dp, p.primary.copy(alpha = 0.65f)),
+        // Non-blocking Box when hidden (ZERO pointer interception over Rust / Liquid Glass / Accent Orb!)
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 10.dp, end = 12.dp)
@@ -1650,6 +1696,12 @@ fun TemplateEditorScreen(
                     shadowElevation = floatingElevationPx * combinedAlpha * (0.25f + 0.75f * smooth)
                     clip = true
                 }
+                .background(p.surfaceSolid.copy(alpha = 0.96f), floatingShape)
+                .border(1.2.dp, p.primary.copy(alpha = 0.65f), floatingShape)
+                .then(
+                    if (isFloatingInteractive) Modifier.clickable(onClick = onOpenSamplePreview)
+                    else Modifier
+                )
                 .testTag("floating_live_invoice_preview")
         ) {
             Column(
@@ -1979,7 +2031,7 @@ private fun LiveMiniInvoicePreview(
     val rawAccent = Color(template.accentColorHex)
     val pdfYellow = Color(0xFFFCD535)
     val accent = if (isDark && template.accentColorHex == 0xFF18181BL) pdfYellow else rawAccent
-    val onAccent = if (template.accentColorHex == 0xFFD99B00L || (isDark && template.accentColorHex == 0xFF18181BL)) Color.Black else Color.White
+    val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
     val useFa = template.usePersianDigits
     val sampleToman = Formatters.convertUsdToToman(35.0, rateToman, template.roundingMode)
 
@@ -2437,4 +2489,42 @@ private fun ThemePreviewCard(
         }
     }
 }
+
+/**
+ * Ensures captured GraphicsLayer snapshots are valid, non-uniform software bitmaps.
+ * Rejects blank white/black/transparent frames produced when the GPU RenderNode context
+ * is transiently invalidated after returning from Recent Apps.
+ */
+private fun sanitizePreviewBitmap(raw: ImageBitmap): ImageBitmap? {
+    if (raw.width < 8 || raw.height < 8) return null
+    return runCatching {
+        val rawBmp = raw.asAndroidBitmap()
+        val safe = if (rawBmp.config == android.graphics.Bitmap.Config.HARDWARE) {
+            rawBmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return null
+        } else {
+            rawBmp
+        }
+        val w = safe.width
+        val h = safe.height
+        val xs = intArrayOf(w / 6, w / 2, (w * 5) / 6)
+        val ys = intArrayOf(h / 6, h / 2, (h * 5) / 6)
+        var firstColor: Int? = null
+        var hasVisiblePixel = false
+        var hasVariance = false
+        for (x in xs) {
+            for (y in ys) {
+                val c = safe.getPixel(x.coerceIn(0, w - 1), y.coerceIn(0, h - 1))
+                val a = android.graphics.Color.alpha(c)
+                if (a > 12) hasVisiblePixel = true
+                if (firstColor == null) {
+                    firstColor = c
+                } else if (c != firstColor) {
+                    hasVariance = true
+                }
+            }
+        }
+        if (hasVisiblePixel && hasVariance) safe.asImageBitmap() else null
+    }.getOrNull()
+}
+
 

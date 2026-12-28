@@ -152,6 +152,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _appThemeMode = MutableStateFlow(AppThemeMode.BINANCE)
     val appThemeMode: StateFlow<AppThemeMode> = _appThemeMode.asStateFlow()
 
+    private val _appAccentPreset = MutableStateFlow<com.example.data.model.AppAccentPreset?>(null)
+    val appAccentPreset: StateFlow<com.example.data.model.AppAccentPreset?> = _appAccentPreset.asStateFlow()
+
+    private val _livePreviewAccent = MutableStateFlow<com.example.data.model.AppAccentPreset?>(null)
+    val livePreviewAccent: StateFlow<com.example.data.model.AppAccentPreset?> = _livePreviewAccent.asStateFlow()
+
     private val _githubRepoUrl = MutableStateFlow(AppBackupManager.DEFAULT_GITHUB_REPO)
     val githubRepoUrl: StateFlow<String> = _githubRepoUrl.asStateFlow()
 
@@ -234,6 +240,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val snap = settingsStore.readStartupSnapshot()
             _startupSplashAllowed.value = snap.splashScreenEnabled
             _appThemeMode.value = snap.themeMode
+            _appAccentPreset.value = snap.accentPreset
             _githubRepoUrl.value = snap.githubRepoUrl
             _template.value = snap.template
             _templateResetVersion.update { it + 1 }
@@ -312,6 +319,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _appThemeMode.value = mode
         viewModelScope.launch {
             repository.saveAppThemeMode(mode)
+        }
+    }
+
+    fun setLivePreviewAccent(preset: com.example.data.model.AppAccentPreset?) {
+        _livePreviewAccent.value = preset
+    }
+
+    fun commitAppAccentPreset(preset: com.example.data.model.AppAccentPreset) {
+        _livePreviewAccent.value = null
+        _appAccentPreset.value = preset
+        viewModelScope.launch {
+            settingsStore.saveAppAccentPreset(preset)
         }
     }
 

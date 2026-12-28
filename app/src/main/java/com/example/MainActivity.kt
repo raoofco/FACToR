@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MainViewModel = viewModel()
             val themeMode by vm.appThemeMode.collectAsStateWithLifecycle()
+            val savedAccent by vm.appAccentPreset.collectAsStateWithLifecycle()
+            val liveAccent by vm.livePreviewAccent.collectAsStateWithLifecycle()
+            val effectiveAccent = liveAccent ?: savedAccent
             val bgArgb = paletteForMode(themeMode).background.toArgb()
 
             LaunchedEffect(bgArgb) {
@@ -36,7 +39,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            FactorTheme(themeMode = themeMode) {
+            FactorTheme(themeMode = themeMode, accentPreset = effectiveAccent) {
                 FactorApp(viewModel = vm)
             }
         }

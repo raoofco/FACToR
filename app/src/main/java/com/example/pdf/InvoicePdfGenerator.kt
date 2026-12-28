@@ -104,7 +104,7 @@ object InvoicePdfGenerator {
         } else {
             val isVeryDarkAccent = Color.red(accent) + Color.green(accent) + Color.blue(accent) < 260
             val lum = (0.299 * Color.red(accent) + 0.587 * Color.green(accent) + 0.114 * Color.blue(accent))
-            val onAccent = if (lum > 150 || (!isVeryDarkAccent && accent == 0xFFD99B00.toInt())) Color.BLACK else Color.WHITE
+            val onAccent = if (lum > 140 || (!isVeryDarkAccent && (accent == 0xFFD99B00.toInt() || accent == 0xFFFCD535.toInt() || accent == 0xFF00E676.toInt() || accent == 0xFFB388FF.toInt()))) Color.BLACK else Color.WHITE
             PdfPalette(
                 bg = Color.WHITE,
                 cardBg = 0xFFF8F8FA.toInt(),
