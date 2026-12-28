@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,26 +65,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -244,60 +253,87 @@ fun TemplateEditorScreen(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
 
-    // Track real root-space bounds of the root container and inline preview card
-    // so the floating A5 preview glides smoothly straight from the card to top-left!
-    var rootTopPx by remember { mutableFloatStateOf(0f) }
-    var rootWidthPx by remember { mutableFloatStateOf(0f) }
-    var inlineTopPx by remember { mutableFloatStateOf(0f) }
-    var inlineLeftPx by remember { mutableFloatStateOf(0f) }
-    var inlineWidthPx by remember { mutableFloatStateOf(0f) }
+    // Plain non-state anchor array so layout/scroll measurements NEVER recompose TemplateEditorScreen:
+    // [0] rootLeft, [1] rootTop, [2] rootWidth, [3] inlineLeftRel,
+    // [4] inlineWidth, [5] inlineHeight, [6] inlineOffsetInCardY, [7] floatingImgOffsetInCardY
+    val previewAnchor = remember { FloatArray(8) }
+    val rootCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val liveCardCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val floatingCardCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
 
+    // Offscreen GraphicsLayers + cached ImageBitmap so the floating card only re-renders
+    // when template settings or the active dollar rate actually change.
+    val inlineGraphicsLayer = rememberGraphicsLayer()
+    val floatingGraphicsLayer = rememberGraphicsLayer()
+    var cachedPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var cachedPreviewTemplate by remember { mutableStateOf<InvoiceTemplate?>(null) }
+    var cachedPreviewRate by remember { mutableStateOf<Long?>(null) }
+    var cachedIsFullRes by remember { mutableStateOf(false) }
+    var inlineCaptureTick by remember { mutableIntStateOf(0) }
+
+    val activeAspectRatio = if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
     val floatingTargetWidthPx = with(density) { 137.dp.toPx() }
+    val floatingInnerPadHPx = with(density) { 5.dp.toPx() }
+    val floatingImageWidthPx = (floatingTargetWidthPx - floatingInnerPadHPx * 2f).coerceAtLeast(1f)
     val floatingPadTopPx = with(density) { 10.dp.toPx() }
     val floatingPadLeftPx = with(density) { 12.dp.toPx() } // RTL TopEnd == visual left
+    val floatingTriggerLeadPx = with(density) { 64.dp.toPx() }
+    val floatingCrossfadePx = with(density) { 14.dp.toPx() }
+    val floatingDefaultImgTopInCardPx = with(density) { 21.dp.toPx() }
+    val floatingElevationPx = with(density) { 12.dp.toPx() }
+    val floatingShape = remember { RoundedCornerShape(14.dp) }
 
-    val floatingState by remember {
+    val isFloatingInteractive by remember {
         derivedStateOf {
             val info = listState.layoutInfo
             val visible = info.visibleItemsInfo
-            if (visible.isEmpty()) return@derivedStateOf Triple(0f, 0f, false)
+            if (visible.isEmpty()) return@derivedStateOf false
 
             val firstIdx = listState.firstVisibleItemIndex
             val liveItem = visible.firstOrNull { it.key == "live_preview" }
+            val behaviorItem = visible.firstOrNull { it.key == "app_behavior" }
+            val vpH = info.viewportEndOffset.coerceAtLeast(1).toFloat()
 
-            // Compute scroll-linked progress 0f (aligned with inline card) -> 1f (docked top-left)
-            val progress = when {
+            val enterAlpha = when {
                 firstIdx > 2 -> 1f
                 liveItem != null -> {
-                    val itemHeight = liveItem.size.coerceAtLeast(1).toFloat()
-                    val scrolledPast = (-liveItem.offset).toFloat()
-                    (scrolledPast / (itemHeight * 0.72f)).coerceIn(0f, 1f)
+                    val inlineOffsetInCard = previewAnchor[6]
+                    val inlineTopNow = liveItem.offset + info.beforeContentPadding + inlineOffsetInCard
+                    val scrolledPast = floatingTriggerLeadPx - inlineTopNow
+                    (scrolledPast / floatingCrossfadePx).coerceIn(0f, 1f)
                 }
                 else -> 0f
             }
 
-            // Compute smooth continuous fade-out alpha as app_behavior / lower sections enter viewport
-            val behaviorItem = visible.firstOrNull {
-                val k = it.key
-                k == "app_behavior" || k == "sample_preview_btn" || k == "local_backup" ||
-                    k == "cloud_backup" || k == "developer_about"
-            }
             val exitAlpha = when {
-                firstIdx >= 6 -> 0f
-                behaviorItem != null && behaviorItem.key == "app_behavior" -> {
-                    val vpH = info.viewportEndOffset.coerceAtLeast(1).toFloat()
-                    val fadeStart = vpH * 0.92f
-                    val fadeEnd = vpH * 0.45f
-                    ((behaviorItem.offset - fadeEnd) / (fadeStart - fadeEnd)).coerceIn(0f, 1f)
+                behaviorItem != null -> {
+                    val itemTop = (behaviorItem.offset + info.beforeContentPadding).toFloat()
+                    val fadeStart = vpH * 0.85f
+                    val fadeEnd = vpH * 0.50f
+                    ((itemTop - fadeEnd) / (fadeStart - fadeEnd)).coerceIn(0f, 1f)
                 }
-                behaviorItem != null -> 0f
+                firstIdx >= 6 || visible.any { it.index >= 6 } -> 0f
                 else -> 1f
             }
 
-            // Smooth entrance fade so card blends seamlessly out of the inline preview
-            val enterAlpha = (progress / 0.14f).coerceIn(0f, 1f)
-            val combinedAlpha = (enterAlpha * exitAlpha).coerceIn(0f, 1f)
-            Triple(progress, combinedAlpha, combinedAlpha > 0.01f)
+            (enterAlpha * exitAlpha) > 0.05f
+        }
+    }
+
+    // Re-capture cached bitmap from the inline preview on settings/rate change or after initial layout.
+    LaunchedEffect(template, rateState.activeRateToman, inlineCaptureTick) {
+        withFrameNanos { }
+        withFrameNanos { }
+        val inW = previewAnchor[4]
+        val inH = previewAnchor[5]
+        if (inW > 1f && inH > 1f && inlineGraphicsLayer.size.width > 0 && inlineGraphicsLayer.size.height > 0) {
+            val bmp = runCatching { inlineGraphicsLayer.toImageBitmap() }.getOrNull()
+            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                cachedPreviewBitmap = bmp
+                cachedPreviewTemplate = template
+                cachedPreviewRate = rateState.activeRateToman
+                cachedIsFullRes = true
+            }
         }
     }
 
@@ -305,8 +341,11 @@ fun TemplateEditorScreen(
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
-                rootTopPx = coords.positionInRoot().y
-                rootWidthPx = coords.size.width.toFloat()
+                rootCoordsRef[0] = coords
+                val rootPos = coords.positionInRoot()
+                previewAnchor[0] = rootPos.x
+                previewAnchor[1] = rootPos.y
+                previewAnchor[2] = coords.size.width.toFloat()
             }
     ) {
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -403,7 +442,12 @@ fun TemplateEditorScreen(
 
         // Live Mini A4/A5 Template Preview (moved ABOVE "اطلاعات فروشگاه شما")
         item(key = "live_preview") {
-            OledCard(contentPadding = PaddingValues(14.dp)) {
+            OledCard(
+                contentPadding = PaddingValues(14.dp),
+                modifier = Modifier.onGloballyPositioned { cardCoords ->
+                    liveCardCoordsRef[0] = cardCoords
+                }
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,19 +486,46 @@ fun TemplateEditorScreen(
                         .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    LaunchedEffect(cachedIsFullRes) {
+                        if (!cachedIsFullRes) {
+                            inlineCaptureTick++
+                        }
+                    }
                     LiveMiniInvoicePreview(
                         template = template,
                         rateToman = rateState.activeRateToman,
                         modifier = Modifier
                             .fillMaxWidth(if (template.defaultPaperSize == PaperSize.A4) 0.88f else 0.72f)
-                            .aspectRatio(
-                                if (template.defaultPaperSize == PaperSize.A4) 595f / 842f else 420f / 595f
-                            )
+                            .aspectRatio(activeAspectRatio)
+                            .drawWithContent {
+                                inlineGraphicsLayer.record {
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(inlineGraphicsLayer)
+                            }
                             .onGloballyPositioned { coords ->
-                                val pos = coords.positionInRoot()
-                                inlineLeftPx = pos.x
-                                inlineTopPx = pos.y - rootTopPx
-                                inlineWidthPx = coords.size.width.toFloat()
+                                val prevW = previewAnchor[4]
+                                val prevH = previewAnchor[5]
+                                val newW = coords.size.width.toFloat()
+                                val newH = coords.size.height.toFloat()
+                                previewAnchor[4] = newW
+                                previewAnchor[5] = newH
+
+                                val rootCoords = rootCoordsRef[0]
+                                if (rootCoords != null && rootCoords.isAttached && coords.isAttached) {
+                                    previewAnchor[3] = rootCoords.localPositionOf(coords, Offset.Zero).x
+                                } else {
+                                    previewAnchor[3] = coords.positionInRoot().x - previewAnchor[0]
+                                }
+
+                                val cardCoords = liveCardCoordsRef[0]
+                                if (cardCoords != null && cardCoords.isAttached && coords.isAttached) {
+                                    previewAnchor[6] = cardCoords.localPositionOf(coords, Offset.Zero).y
+                                }
+
+                                if (kotlin.math.abs(newW - prevW) > 1f || kotlin.math.abs(newH - prevH) > 1f) {
+                                    inlineCaptureTick++
+                                }
                             }
                     )
                 }
@@ -1163,7 +1234,7 @@ fun TemplateEditorScreen(
         item(key = "developer_about") {
             OledCard(contentPadding = PaddingValues(14.dp)) {
                 Text(
-                    text = "سازنده",
+                    text = "سازنده و توسعه‌دهنده",
                     style = MaterialTheme.typography.titleSmall,
                     color = p.primary,
                     fontWeight = FontWeight.Bold
@@ -1228,8 +1299,8 @@ fun TemplateEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "توسعه‌دهنده",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "2027",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = UbuntuFamily),
                             color = p.textSecondary
                         )
                         Text(
@@ -1405,16 +1476,40 @@ fun TemplateEditorScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            YellowPrimaryButton(
-                                text = "مشاهده و دانلود از گیت‌هاب",
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl)))
-                                    }
-                                },
-                                icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            val directApkUrl = updateState.apkDownloadUrl
+                            if (!directApkUrl.isNullOrBlank()) {
+                                YellowPrimaryButton(
+                                    text = "دانلود مستقیم APK",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(directApkUrl)))
+                                        }
+                                    },
+                                    icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl)))
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                ) {
+                                    Text("مشاهده صفحه Release در گیت‌هاب", style = MaterialTheme.typography.labelSmall, color = p.primary)
+                                }
+                            } else {
+                                YellowPrimaryButton(
+                                    text = "مشاهده و دانلود از گیت‌هاب",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateState.releaseUrl)))
+                                        }
+                                    },
+                                    icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                     is UpdateCheckResult.Error -> {
@@ -1433,90 +1528,193 @@ fun TemplateEditorScreen(
         item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
 
-        // Smooth scroll-linked Floating Live Mini Invoice Preview:
-        // Starts directly from the inline preview card's real coordinates & scale, glides
-        // finger-for-finger to visual top-left (Alignment.TopEnd in RTL), and fades softly away.
-        val (glideProgress, floatingAlpha, showFloating) = floatingState
-        if (showFloating) {
-            val floatingA5Template = remember(template) {
-                template.copy(defaultPaperSize = PaperSize.A5)
-            }
-            Surface(
-                onClick = onOpenSamplePreview,
-                shape = RoundedCornerShape(14.dp),
-                color = p.surfaceSolid.copy(alpha = 0.96f),
-                border = BorderStroke(1.2.dp, p.primary.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 12.dp)
-                    .width(137.dp)
-                    .graphicsLayer {
-                        val t = glideProgress.coerceIn(0f, 1f)
-                        // Eased optical curve keeps movement silky smooth while tracking scroll directly
-                        val ease = 1f - (1f - t) * (1f - t)
-                        val startScale = if (inlineWidthPx > 1f) {
-                            (inlineWidthPx / floatingTargetWidthPx).coerceIn(1f, 2.3f)
-                        } else 1.4f
-                        val scale = startScale + (1f - startScale) * ease
+        // Zero-recomposition GPU-layer Floating Live Mini Invoice Preview:
+        // Permanently mounted floating invoice preview:
+        // - Reads scroll state ONLY inside graphicsLayer (zero recomposition during scroll)
+        // - Lifts off 1:1 from the real inline invoice preview position and size
+        // - Renders cached ImageBitmap while scrolling; only refreshes when settings or rate change
+        // - Smoothly fades out as "رفتار برنامه و انیمیشن‌ها" reaches the middle of the screen
+        val isSnapshotFresh = cachedPreviewBitmap != null &&
+            cachedPreviewTemplate == template &&
+            cachedPreviewRate == rateState.activeRateToman
 
-                        // In RTL, TopEnd visual left edge sits at x = floatingPadLeftPx
-                        val startOffsetX = if (inlineWidthPx > 1f && rootWidthPx > 1f) {
-                            (inlineLeftPx - floatingPadLeftPx)
-                        } else 0f
-                        val startOffsetY = if (inlineWidthPx > 1f) {
-                            (inlineTopPx - floatingPadTopPx).coerceAtLeast(0f)
-                        } else 0f
-
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = startOffsetX * (1f - ease)
-                        translationY = startOffsetY * (1f - ease)
-                        alpha = floatingAlpha
+        // If the user edits settings while scrolled down (inline preview off-screen), capture from
+        // the floating live render once and switch back to the cached bitmap immediately.
+        LaunchedEffect(isSnapshotFresh, template, rateState.activeRateToman) {
+            if (!isSnapshotFresh) {
+                withFrameNanos { }
+                withFrameNanos { }
+                if (floatingGraphicsLayer.size.width > 0 && floatingGraphicsLayer.size.height > 0) {
+                    val bmp = runCatching { floatingGraphicsLayer.toImageBitmap() }.getOrNull()
+                    if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                        cachedPreviewBitmap = bmp
+                        cachedPreviewTemplate = template
+                        cachedPreviewRate = rateState.activeRateToman
+                        cachedIsFullRes = false
                     }
-                    .shadow(14.dp, RoundedCornerShape(14.dp))
-                    .testTag("floating_live_invoice_preview")
+                }
+            }
+        }
+
+        Surface(
+            onClick = { if (isFloatingInteractive) onOpenSamplePreview() },
+            enabled = isFloatingInteractive,
+            shape = floatingShape,
+            color = p.surfaceSolid.copy(alpha = 0.96f),
+            border = BorderStroke(1.2.dp, p.primary.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 12.dp)
+                .width(137.dp)
+                .onGloballyPositioned { coords ->
+                    floatingCardCoordsRef[0] = coords
+                }
+                .graphicsLayer {
+                    val info = listState.layoutInfo
+                    val visible = info.visibleItemsInfo
+                    if (visible.isEmpty()) {
+                        alpha = 0f
+                        shadowElevation = 0f
+                        return@graphicsLayer
+                    }
+
+                    val firstIdx = listState.firstVisibleItemIndex
+                    val liveItem = visible.firstOrNull { it.key == "live_preview" }
+                    val behaviorItem = visible.firstOrNull { it.key == "app_behavior" }
+                    val vpH = info.viewportEndOffset.coerceAtLeast(1).toFloat()
+
+                    val rootW = previewAnchor[2]
+                    val inW = previewAnchor[4]
+                    val inH = previewAnchor[5]
+                    val inlineOffsetInCard = previewAnchor[6]
+                    val imgTopInCard = if (previewAnchor[7] > 1f) previewAnchor[7] else floatingDefaultImgTopInCardPx
+                    val inLeft = if (inW > 1f && rootW > 1f) {
+                        previewAnchor[3]
+                    } else {
+                        (rootW - inW) * 0.5f
+                    }
+
+                    val inlineTopNow = if (liveItem != null) {
+                        liveItem.offset + info.beforeContentPadding + inlineOffsetInCard
+                    } else {
+                        -inH
+                    }
+
+                    val scrolledPast = floatingTriggerLeadPx - inlineTopNow
+                    val travelDist = (inH * 0.62f).coerceAtLeast(180f)
+                    val rawProgress = when {
+                        firstIdx > 2 -> 1f
+                        liveItem != null -> (scrolledPast / travelDist).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+                    val enterAlpha = when {
+                        firstIdx > 2 -> 1f
+                        liveItem != null -> (scrolledPast / floatingCrossfadePx).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+
+                    val exitAlpha = when {
+                        behaviorItem != null -> {
+                            val itemTop = (behaviorItem.offset + info.beforeContentPadding).toFloat()
+                            val fadeStart = vpH * 0.85f
+                            val fadeEnd = vpH * 0.50f
+                            ((itemTop - fadeEnd) / (fadeStart - fadeEnd)).coerceIn(0f, 1f)
+                        }
+                        firstIdx >= 6 || visible.any { it.index >= 6 } -> 0f
+                        else -> 1f
+                    }
+
+                    val combinedAlpha = (enterAlpha * exitAlpha).coerceIn(0f, 1f)
+                    val ease = 1f - (1f - rawProgress) * (1f - rawProgress)
+
+                    val startScale = if (inW > 1f) {
+                        (inW / floatingImageWidthPx).coerceIn(1f, 3.2f)
+                    } else 1.4f
+                    val scale = startScale + (1f - startScale) * ease
+
+                    val startCardLeft = inLeft - floatingInnerPadHPx * startScale
+                    val startCardTop = inlineTopNow - imgTopInCard * startScale
+                    val startTx = if (inW > 1f && rootW > 1f) (startCardLeft - floatingPadLeftPx) else 0f
+                    val startTy = if (liveItem != null && inW > 1f) (startCardTop - floatingPadTopPx) else 0f
+
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = startTx * (1f - ease)
+                    translationY = startTy * (1f - ease)
+                    alpha = combinedAlpha
+                    shape = floatingShape
+                    shadowElevation = floatingElevationPx * combinedAlpha * (0.25f + 0.75f * ease)
+                    clip = true
+                }
+                .testTag("floating_live_invoice_preview")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(p.positive)
-                            )
-                            Text(
-                                text = "زنده",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = p.primary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(p.positive)
+                        )
                         Text(
-                            text = PaperSize.A5.label,
+                            text = "زنده",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = p.textSecondary
+                            color = p.primary,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    LiveMiniInvoicePreview(
-                        template = floatingA5Template,
-                        rateToman = rateState.activeRateToman,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(420f / 595f)
+                    Text(
+                        text = template.defaultPaperSize.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = p.textSecondary
                     )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(activeAspectRatio)
+                        .onGloballyPositioned { imgCoords ->
+                            val cardCoords = floatingCardCoordsRef[0]
+                            if (cardCoords != null && cardCoords.isAttached && imgCoords.isAttached) {
+                                previewAnchor[7] = cardCoords.localPositionOf(imgCoords, Offset.Zero).y
+                            }
+                        }
+                ) {
+                    val snap = cachedPreviewBitmap
+                    if (isSnapshotFresh && snap != null) {
+                        Image(
+                            bitmap = snap,
+                            contentDescription = "پیش‌نمایش زنده فاکتور",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        LiveMiniInvoicePreview(
+                            template = template,
+                            rateToman = rateState.activeRateToman,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithContent {
+                                    floatingGraphicsLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(floatingGraphicsLayer)
+                                }
+                        )
+                    }
                 }
             }
         }

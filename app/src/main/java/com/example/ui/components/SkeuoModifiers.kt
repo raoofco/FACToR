@@ -31,11 +31,18 @@ fun Modifier.skeuoRaisedSurface(
     bottomLipDp: Dp = 0.dp
 ): Modifier {
     val palette = AppTheme.palette
-    val shape = if (cornerRadius == palette.cardRadius) palette.cardShape else RoundedCornerShape(cornerRadius)
+    val shape = if (cornerRadius == palette.cardRadius) {
+        palette.cardShape
+    } else {
+        androidx.compose.runtime.remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    }
     val bgMod = if (topColor == bottomColor) {
         Modifier.background(color = topColor, shape = shape)
     } else {
-        Modifier.background(brush = Brush.verticalGradient(listOf(topColor, bottomColor)), shape = shape)
+        val brush = androidx.compose.runtime.remember(topColor, bottomColor) {
+            Brush.verticalGradient(listOf(topColor, bottomColor))
+        }
+        Modifier.background(brush = brush, shape = shape)
     }
     val borderMod = if (rimColor == palette.cardBorderTop && sideBorderColor == palette.cardBorderBottom) {
         Modifier.border(width = 1.dp, color = if (palette.isGlass) palette.cardBorderTop.copy(alpha = 0.36f) else palette.border, shape = shape)

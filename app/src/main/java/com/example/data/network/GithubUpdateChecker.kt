@@ -15,7 +15,8 @@ sealed class UpdateCheckResult {
         val currentVersion: String,
         val latestVersion: String,
         val releaseUrl: String,
-        val releaseNotes: String
+        val releaseNotes: String,
+        val apkDownloadUrl: String? = null
     ) : UpdateCheckResult()
     data class Error(val message: String) : UpdateCheckResult()
 }
@@ -77,6 +78,19 @@ class GithubUpdateChecker(
                     "https://github.com/${ownerRepo.first}/${ownerRepo.second}/releases"
                 }
                 val notes = json.optString("body").trim().take(280)
+                val apkUrl = json.optJSONArray("assets")?.let { assets ->
+                    var match: String? = null
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name").lowercase()
+                        val dl = asset.optString("browser_download_url").trim()
+                        if (name.endsWith(".apk") && dl.startsWith("https://")) {
+                            match = dl
+                            break
+                        }
+                    }
+                    match
+                }
 
                 if (tagName.isBlank()) {
                     return@withContext UpdateCheckResult.Error("برچسب نسخه در پاسخ گیت‌هاب پیدا نشد")
@@ -87,7 +101,8 @@ class GithubUpdateChecker(
                         currentVersion = currentVersionName,
                         latestVersion = tagName,
                         releaseUrl = htmlUrl,
-                        releaseNotes = notes
+                        releaseNotes = notes,
+                        apkDownloadUrl = apkUrl
                     )
                 } else {
                     UpdateCheckResult.UpToDate(currentVersionName)

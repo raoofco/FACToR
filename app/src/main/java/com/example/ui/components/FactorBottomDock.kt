@@ -628,18 +628,24 @@ private fun ActiveIndicatorPill(
             .clip(pillShape)
             .then(
                 if (useMagnifier) {
+                    val magnifierBgBrush = remember {
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0x66FFFFFF), Color(0x28D6E8FF), Color(0x36FCD535))
+                        )
+                    }
+                    val magnifierBorderBrush = remember {
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xE6FFFFFF), Color(0x66B4DCFF), Color(0xAAFCD535))
+                        )
+                    }
                     Modifier
                         .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0x66FFFFFF), Color(0x28D6E8FF), Color(0x36FCD535))
-                            ),
+                            brush = magnifierBgBrush,
                             shape = pillShape
                         )
                         .border(
                             width = 1.25.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xE6FFFFFF), Color(0x66B4DCFF), Color(0xAAFCD535))
-                            ),
+                            brush = magnifierBorderBrush,
                             shape = pillShape
                         )
                         .drawWithCache {

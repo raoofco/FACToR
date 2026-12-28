@@ -199,14 +199,14 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     var isProgrammaticTriJump by remember { mutableStateOf(false) }
     val triangularState by rememberUpdatedState(triangularBottomBar)
 
-    // Distance-proportional smooth scroll spec for linear mode;
-    // instant page switch for triangular mode so its 2D indicator flies straight from edge to edge!
+    // Smooth glide transition on direct tap for BOTH linear and triangular modes,
+    // matching finger-swipe fluidity while keeping the dock indicator instant and snappy.
     val selectTabSnappy: (AppTab) -> Unit = remember(viewModel, haptic, scope, pagerState) {
         { tab ->
             val targetIdx = tabs.indexOf(tab).coerceAtLeast(0)
             val currentIdx = pagerState.currentPage
             val distance = kotlin.math.abs(targetIdx - currentIdx).coerceAtLeast(1)
-            val durationMs = 115 + distance * 85
+            val durationMs = 180 + distance * 75
             if (tab != currentTabState) {
                 viewModel.selectTab(tab)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -216,17 +216,13 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 pagerScrollJob = scope.launch {
                     isProgrammaticTriJump = true
                     try {
-                        if (triangularState) {
-                            pagerState.scrollToPage(targetIdx)
-                        } else {
-                            pagerState.animateScrollToPage(
-                                page = targetIdx,
-                                animationSpec = tween(
-                                    durationMillis = durationMs,
-                                    easing = EaseOutSnappy
-                                )
+                        pagerState.animateScrollToPage(
+                            page = targetIdx,
+                            animationSpec = tween(
+                                durationMillis = durationMs,
+                                easing = EaseOutSnappy
                             )
-                        }
+                        )
                     } finally {
                         isProgrammaticTriJump = false
                     }
@@ -372,7 +368,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                         // Dragging finger RIGHT reveals next tab (idx + 1); LEFT returns to previous tab (idx - 1).
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = 0,
+                            beyondViewportPageCount = 1,
                             userScrollEnabled = !isPreviewOpen && !isExportPickerOpen,
                             modifier = Modifier
                                 .weight(1f)
