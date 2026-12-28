@@ -375,6 +375,7 @@ fun HomeScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
+                        forceLtr = true,
                         modifier = Modifier
                             .weight(0.45f)
                             .testTag("quick_converter_usd_input")
@@ -1011,6 +1012,7 @@ private fun ManualRateBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
+                forceLtr = true,
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .testTag("manual_rate_input")

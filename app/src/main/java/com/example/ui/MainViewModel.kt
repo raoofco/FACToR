@@ -149,10 +149,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val cloudRepo by lazy { CloudBackupRepository(application) }
     val serviceEstimator = SmartServiceEstimator()
 
-    private val _appThemeMode = MutableStateFlow(AppThemeMode.BINANCE)
+    private val _appThemeMode = MutableStateFlow(AppThemeMode.REACT)
     val appThemeMode: StateFlow<AppThemeMode> = _appThemeMode.asStateFlow()
 
-    private val _appAccentPreset = MutableStateFlow<com.example.data.model.AppAccentPreset?>(null)
+    private val _appAccentPreset = MutableStateFlow<com.example.data.model.AppAccentPreset?>(
+        com.example.data.model.AppAccentPreset.YOUTUBE_RED
+    )
     val appAccentPreset: StateFlow<com.example.data.model.AppAccentPreset?> = _appAccentPreset.asStateFlow()
 
     private val _livePreviewAccent = MutableStateFlow<com.example.data.model.AppAccentPreset?>(null)
@@ -203,7 +205,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val bottomBarStyle: StateFlow<com.example.data.local.BottomBarStyle> = settingsStore.bottomBarStyleFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.local.BottomBarStyle.LINEAR)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.local.BottomBarStyle.SMILE)
 
     val bottomBarFloating: StateFlow<Boolean> = settingsStore.bottomBarFloatingFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -548,7 +550,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveTemplateJob?.cancel()
         val defaults = InvoiceTemplate()
         _template.value = defaults
-        _appThemeMode.value = AppThemeMode.BINANCE
+        _appThemeMode.value = AppThemeMode.REACT
+        _appAccentPreset.value = com.example.data.model.AppAccentPreset.YOUTUBE_RED
         _githubRepoUrl.value = AppBackupManager.DEFAULT_GITHUB_REPO
         _templateResetVersion.update { it + 1 }
         viewModelScope.launch {

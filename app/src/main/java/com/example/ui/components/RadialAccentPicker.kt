@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +40,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppAccentPreset
 import com.example.ui.theme.AppTheme
@@ -205,7 +208,32 @@ fun RadialAccentOrbAnchor(
             }
         }
 
-        // Main draggable glossy accent orb
+        // Soft ambient shadow cast strictly along the bottom edge
+        Canvas(
+            modifier = Modifier
+                .size(56.dp)
+                .graphicsLayer {
+                    scaleX = orbScale
+                    scaleY = orbScale
+                }
+        ) {
+            val shadowCenter = Offset(size.width * 0.5f, size.height * 0.84f)
+            val shadowRadius = size.minDimension * 0.38f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.42f),
+                        Color.Transparent
+                    ),
+                    center = shadowCenter,
+                    radius = shadowRadius
+                ),
+                radius = shadowRadius,
+                center = shadowCenter
+            )
+        }
+
+        // Main draggable solid-color accent orb with clean bottom edge shadow (no top-left glare spot)
         Box(
             modifier = Modifier
                 .size(46.dp)
@@ -214,27 +242,16 @@ fun RadialAccentOrbAnchor(
                     scaleY = orbScale
                 }
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = 8.dp,
                     shape = CircleShape,
-                    ambientColor = activeColor.copy(alpha = 0.45f),
-                    spotColor = activeColor.copy(alpha = 0.55f)
+                    ambientColor = Color.Black.copy(alpha = 0.40f),
+                    spotColor = Color.Black.copy(alpha = 0.55f)
                 )
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.36f),
-                            activeColor,
-                            activeColor.copy(alpha = 0.88f)
-                        ),
-                        center = Offset(18f, 16f),
-                        radius = 85f
-                    ),
-                    CircleShape
-                )
+                .background(activeColor, CircleShape)
                 .border(
-                    width = 1.8.dp,
-                    color = Color.White.copy(alpha = 0.42f),
+                    width = 1.5.dp,
+                    color = Color.White.copy(alpha = 0.24f),
                     shape = CircleShape
                 )
         )
@@ -263,27 +280,32 @@ fun RadialAccentPopupOverlay(
     val density = LocalDensity.current
     val presets = remember { AppAccentPreset.entries }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .onGloballyPositioned { }
-    ) {
-        val overlayW = with(density) { maxWidth.toPx() }
-        val overlayH = with(density) { maxHeight.toPx() }
+    var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
 
-        val orbitRadiusPx = with(density) { 82.dp.toPx() }
-        val pillWidthPx = with(density) { 46.dp.toPx() }
-        val pillHeightPx = with(density) { 20.dp.toPx() }
-        val edgeMarginPx = orbitRadiusPx + pillWidthPx * 0.75f + with(density) { 14.dp.toPx() }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    overlayOriginInRoot = coords.positionInRoot()
+                }
+        ) {
+            val overlayW = with(density) { maxWidth.toPx() }
+            val overlayH = with(density) { maxHeight.toPx() }
 
-        val rawCenter = state.anchorCenterInRoot
-        val safeCenter = Offset(
-            x = rawCenter.x.coerceIn(edgeMarginPx, (overlayW - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
-            y = rawCenter.y.coerceIn(edgeMarginPx, (overlayH - edgeMarginPx).coerceAtLeast(edgeMarginPx))
-        )
+            val orbitRadiusPx = with(density) { 82.dp.toPx() }
+            val pillWidthPx = with(density) { 46.dp.toPx() }
+            val pillHeightPx = with(density) { 20.dp.toPx() }
+            val edgeMarginPx = orbitRadiusPx + pillWidthPx * 0.75f + with(density) { 14.dp.toPx() }
 
-        val fingerOffset = state.fingerOffset
-        val fingerPos = safeCenter + fingerOffset
+            val rawCenter = state.anchorCenterInRoot - overlayOriginInRoot
+            val safeCenter = Offset(
+                x = rawCenter.x.coerceIn(edgeMarginPx, (overlayW - edgeMarginPx).coerceAtLeast(edgeMarginPx)),
+                y = rawCenter.y.coerceIn(edgeMarginPx, (overlayH - edgeMarginPx).coerceAtLeast(edgeMarginPx))
+            )
+
+            val fingerOffset = state.fingerOffset
+            val fingerPos = safeCenter + fingerOffset
         val fingerDist = hypot(fingerOffset.x, fingerOffset.y)
         val knobTravel = fingerDist.coerceAtMost(orbitRadiusPx * 0.56f)
         val knobAngle = if (fingerDist > 0.1f) atan2(fingerOffset.y.toDouble(), fingerOffset.x.toDouble()) else 0.0
@@ -420,5 +442,6 @@ fun RadialAccentPopupOverlay(
                 .background(activeKnobColor, CircleShape)
                 .border(2.2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
         )
+        }
     }
 }

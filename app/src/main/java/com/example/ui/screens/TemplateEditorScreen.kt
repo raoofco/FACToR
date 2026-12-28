@@ -109,7 +109,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,7 +171,7 @@ fun TemplateEditorScreen(
     onSelectTheme: (AppThemeMode) -> Unit,
     onUpdateTemplate: ((InvoiceTemplate) -> InvoiceTemplate) -> Unit,
     onSetAutoFetch: (Boolean) -> Unit,
-    bottomBarStyle: com.example.data.local.BottomBarStyle = com.example.data.local.BottomBarStyle.LINEAR,
+    bottomBarStyle: com.example.data.local.BottomBarStyle = com.example.data.local.BottomBarStyle.SMILE,
     onSetBottomBarStyle: (com.example.data.local.BottomBarStyle) -> Unit = {},
     bottomBarFloating: Boolean = true,
     onSetBottomBarFloating: (Boolean) -> Unit = {},
@@ -461,17 +463,24 @@ fun TemplateEditorScreen(
                             }
                             if (rowModes.size == 1) {
                                 // Directly underneath the Rust theme card: draggable radial accent color popup orb
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(68.dp),
-                                    contentAlignment = Alignment.Center
+                                        .padding(top = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     RadialAccentOrbAnchor(
                                         activeColor = activeAccentColor,
                                         onPreviewAccent = onPreviewAccent,
                                         onCommitAccent = onCommitAccent,
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier.size(72.dp)
+                                    )
+                                    Text(
+                                        text = "انتخاب رنگ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = p.textSecondary,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -751,6 +760,7 @@ fun TemplateEditorScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
+                                        forceLtr = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag(if (idx == 0) "tpl_business_phone_input" else "tpl_business_phone_input_$idx")
@@ -886,6 +896,7 @@ fun TemplateEditorScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
+                            forceLtr = true,
                             modifier = Modifier
                                 .fillMaxWidth(0.7f)
                                 .testTag("tpl_instagram_input")
@@ -901,6 +912,7 @@ fun TemplateEditorScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(p.wellRadius),
                         colors = oledTextFieldColors(),
+                        forceLtr = true,
                         modifier = Modifier.fillMaxWidth(0.7f)
                     )
                     FactorOutlinedTextField(
@@ -920,6 +932,7 @@ fun TemplateEditorScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
+                            forceLtr = true,
                             modifier = Modifier.weight(1f)
                         )
                         FactorOutlinedTextField(
@@ -936,6 +949,7 @@ fun TemplateEditorScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(p.wellRadius),
                             colors = oledTextFieldColors(),
+                            forceLtr = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1080,7 +1094,7 @@ fun TemplateEditorScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("رند کردن مبالغ تومانی", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                Text("رند کردن مبالغ تومانی در کل برنامه", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 SegmentedPillSelector(
                     options = RoundingMode.entries,
@@ -1104,6 +1118,7 @@ fun TemplateEditorScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.fillMaxWidth(0.7f)
                 )
             }
@@ -1398,10 +1413,14 @@ fun TemplateEditorScreen(
                         )
                         Text(
                             text = repoDraft.ifBlank { githubRepoUrl },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                textDirection = TextDirection.Ltr,
+                                textAlign = TextAlign.Left
+                            ),
                             color = p.primary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     Icon(Icons.Rounded.OpenInNew, contentDescription = "باز کردن گیت‌هاب", tint = p.textSecondary, modifier = Modifier.size(18.dp))
@@ -1436,9 +1455,13 @@ fun TemplateEditorScreen(
                         )
                         Text(
                             text = "@hexxow",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                textDirection = TextDirection.Ltr,
+                                textAlign = TextAlign.Left
+                            ),
                             color = p.primary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     Icon(Icons.Rounded.OpenInNew, contentDescription = "باز کردن اینستاگرام", tint = p.textSecondary, modifier = Modifier.size(18.dp))
@@ -2045,7 +2068,7 @@ private fun LiveMiniInvoicePreview(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(4.dp)
                     .background(accent)
             )
         }
@@ -2059,164 +2082,252 @@ private fun LiveMiniInvoicePreview(
             val phoneList = template.businessPhones()
             val hasContactIcons = template.showBusinessPhone && phoneList.isNotEmpty()
             val hasInsta = template.showInstagram && template.instagramHandle.isNotBlank()
-            // Always keep Store Info strictly on LEFT and Invoice # / Date box strictly on RIGHT
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                when (template.headerStyle) {
-                    HeaderStyle.MODERN -> {
-                        Row(
+            val invNumStr = Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa)
+            val invDateStr = Formatters.formatDigits("1405/10/03", useFa)
+            val isVeryDarkAccent = template.accentColorHex == 0xFF18181BL
+            val lightTintBg = if (isVeryDarkAccent) Color(0xFFF2F3F6) else lerp(Color.White, accent, 0.08f)
+
+            val leftContactsBlock: @Composable () -> Unit = {
+                if (hasContactIcons || hasInsta || template.economicCode.isNotBlank()) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                            horizontalAlignment = Alignment.Start
                         ) {
-                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                                    color = ink,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
+                            if (hasContactIcons) {
+                                phoneList.take(2).forEachIndexed { idx, ph ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (idx == 0) {
+                                            if (template.showPhoneIcon) MiniContactDot(Color(0xFF16A34A))
+                                            if (template.showSmsIcon) MiniContactDot(Color(0xFF2563EB))
+                                            if (template.showWhatsappIcon) MiniContactDot(Color(0xFF25D366))
+                                            if (template.showTelegramIcon) MiniContactDot(Color(0xFF26A5E4))
+                                        }
+                                        Text(
+                                            text = Formatters.formatDigits(ph, useFa),
+                                            color = muted,
+                                            fontSize = 5.sp,
+                                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (hasInsta) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    MiniContactDot(Color(0xFFE1306C))
+                                    val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
                                     Text(
-                                        text = template.businessSubtitle,
+                                        text = handle,
                                         color = muted,
-                                        fontSize = 6.5.sp,
+                                        fontSize = 5.sp,
+                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(accent)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
+                            if (template.economicCode.isNotBlank()) {
                                 Text(
-                                    text = Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa),
-                                    color = onAccent,
-                                    fontSize = 6.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = Formatters.formatDigits("1405/10/03", useFa),
-                                    color = onAccent.copy(alpha = 0.85f),
-                                    fontSize = 5.sp
+                                    text = Formatters.formatDigits(template.economicCode, useFa),
+                                    color = muted,
+                                    fontSize = 4.6.sp,
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
+                }
+            }
+
+            val rightIdentityBlock: @Composable (titleSize: Float, weight: FontWeight) -> Unit = { titleSize, weight ->
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        if (template.showBusinessName && template.businessName.isNotBlank()) {
+                            Text(
+                                text = template.businessName,
+                                color = ink,
+                                fontSize = titleSize.sp,
+                                fontWeight = weight,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = "فاکتور فروش",
+                                color = ink,
+                                fontSize = titleSize.sp,
+                                fontWeight = weight,
+                                maxLines = 1
+                            )
+                        }
+                        if (template.businessSubtitle.isNotBlank()) {
+                            Text(
+                                text = template.businessSubtitle,
+                                color = muted,
+                                fontSize = 5.8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (template.businessAddress.isNotBlank()) {
+                            Text(
+                                text = template.businessAddress,
+                                color = muted.copy(alpha = 0.85f),
+                                fontSize = 4.8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Always LTR outer row: LEFT = invoice metadata & contacts (LTR), RIGHT = Persian store identity (RTL)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                when (template.headerStyle) {
+                    HeaderStyle.MODERN -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(0.42f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (isDark) accent else lightTintBg)
+                                        .let {
+                                            if (isDark) it
+                                            else it.border(0.6.dp, lerp(border, accent, 0.35f), RoundedCornerShape(4.dp))
+                                        }
+                                ) {
+                                    if (!isDark) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.5.dp)
+                                                .height(24.dp)
+                                                .background(accent)
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                                        horizontalAlignment = Alignment.Start
+                                    ) {
+                                        Text(
+                                            text = "فاکتور فروش",
+                                            color = if (isDark) onAccent.copy(alpha = 0.85f) else muted,
+                                            fontSize = 4.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = invNumStr,
+                                            color = if (isDark) onAccent else ink,
+                                            fontSize = 6.2.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = invDateStr,
+                                            color = if (isDark) onAccent.copy(alpha = 0.82f) else muted,
+                                            fontSize = 4.6.sp
+                                        )
+                                    }
+                                }
+                                leftContactsBlock()
+                            }
+                            Box(modifier = Modifier.weight(0.58f)) {
+                                rightIdentityBlock(10f, FontWeight.ExtraBold)
+                            }
+                        }
+                    }
+
                     HeaderStyle.CLASSIC -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .border(0.7.dp, border, RoundedCornerShape(4.dp))
                                 .padding(5.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                                    color = ink,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                if (template.showBusinessName && template.businessSubtitle.isNotBlank()) {
-                                    Text(template.businessSubtitle, color = muted, fontSize = 5.5.sp, maxLines = 1)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
                             Column(
-                                modifier = Modifier
-                                    .border(0.8.dp, accent, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                modifier = Modifier.weight(0.42f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                horizontalAlignment = Alignment.Start
                             ) {
-                                Text(Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa), color = ink, fontSize = 5.8.sp, fontWeight = FontWeight.Bold)
-                                Text(Formatters.formatDigits("1405/10/03", useFa), color = muted, fontSize = 5.sp)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.8.dp, accent, RoundedCornerShape(3.5.dp))
+                                        .padding(horizontal = 4.dp, vertical = 2.5.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Text("فاکتور فروش", color = muted, fontSize = 4.4.sp, fontWeight = FontWeight.Bold)
+                                    Text(invNumStr, color = ink, fontSize = 5.8.sp, fontWeight = FontWeight.Bold)
+                                    Text(invDateStr, color = muted, fontSize = 4.5.sp)
+                                }
+                                leftContactsBlock()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(0.6.dp)
+                                    .height(38.dp)
+                                    .background(border)
+                            )
+                            Box(modifier = Modifier.weight(0.58f)) {
+                                rightIdentityBlock(9.2f, FontWeight.Bold)
                             }
                         }
                     }
+
                     HeaderStyle.MINIMAL -> {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = if (template.showBusinessName && template.businessName.isNotBlank()) template.businessName else "فاکتور فروش",
-                                    color = ink,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(Formatters.formatDigits("${template.invoicePrefix}${template.nextInvoiceNumber}", useFa), color = ink, fontSize = 6.sp, fontWeight = FontWeight.Bold)
-                                    Text(Formatters.formatDigits("1405/10/03", useFa), color = muted, fontSize = 5.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(accent))
-                        }
-                    }
-                }
-            }
-
-            if (hasContactIcons || hasInsta) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(1.5.dp)
-                ) {
-                    if (hasContactIcons) {
-                        phoneList.forEachIndexed { idx, ph ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                if (idx == 0) {
-                                    if (template.showPhoneIcon) MiniContactDot(Color(0xFF16A34A))
-                                    if (template.showSmsIcon) MiniContactDot(Color(0xFF2563EB))
-                                    if (template.showWhatsappIcon) MiniContactDot(Color(0xFF25D366))
-                                    if (template.showTelegramIcon) MiniContactDot(Color(0xFF26A5E4))
+                                Column(
+                                    modifier = Modifier.weight(0.42f),
+                                    verticalArrangement = Arrangement.spacedBy(1.5.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Text(invNumStr, color = ink, fontSize = 6.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(invDateStr, color = muted, fontSize = 4.8.sp)
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    leftContactsBlock()
                                 }
-                                Text(
-                                    text = Formatters.formatDigits(ph, useFa),
-                                    color = muted,
-                                    fontSize = 5.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (idx == 0 && hasInsta && phoneList.size == 1) {
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    MiniContactDot(Color(0xFFE1306C))
-                                    val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
-                                    Text(
-                                        text = handle,
-                                        color = muted,
-                                        fontSize = 5.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                Box(modifier = Modifier.weight(0.58f)) {
+                                    rightIdentityBlock(10.2f, FontWeight.ExtraBold)
                                 }
                             }
-                        }
-                    }
-                    if (hasInsta && (!hasContactIcons || phoneList.size > 1)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            MiniContactDot(Color(0xFFE1306C))
-                            val handle = template.instagramHandle.trim().let { if (it.startsWith("@")) it else "@$it" }
-                            Text(
-                                text = handle,
-                                color = muted,
-                                fontSize = 5.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.4.dp)
+                                    .background(accent)
                             )
                         }
                     }
@@ -2243,19 +2354,34 @@ private fun LiveMiniInvoicePreview(
                 }
             }
 
-            Row(
+            val thBg = if (isDark) Color(0xFF1F1A00) else lightTintBg
+            val thText = if (isDark) pdfYellow else Color(0xFF111827)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (isDark) Color(0xFF1F1A00) else Color(0xFF141416))
-                    .padding(horizontal = 5.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .background(thBg)
             ) {
-                Text("شرح آیتم", color = pdfYellow, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
-                if (template.showUsdPrices) {
-                    Text("دلاری", color = pdfYellow, fontSize = 6.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("شرح آیتم", color = thText, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
+                    if (template.showUsdPrices) {
+                        Text("دلاری", color = thText, fontSize = 6.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
+                    }
+                    Text("جمع کل", color = thText, fontSize = 6.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
-                Text("جمع کل", color = pdfYellow, fontSize = 6.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                if (!isDark) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.2.dp)
+                            .background(accent)
+                    )
+                }
             }
 
             listOf("نصب نئون سفارشی" to 35.0, "میکس و مسترینگ" to 65.0).forEach { (title, usd) ->

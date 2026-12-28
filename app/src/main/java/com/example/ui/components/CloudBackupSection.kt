@@ -396,6 +396,7 @@ fun CloudBackupSection(
             singleLine = true,
             shape = RoundedCornerShape(p.wellRadius),
             colors = oledTextFieldColors(),
+            forceLtr = true,
             modifier = Modifier.fillMaxWidth(0.7f)
         )
 
@@ -421,6 +422,7 @@ fun CloudBackupSection(
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("license_code_input")
@@ -504,6 +506,7 @@ fun CloudBackupSection(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 FactorOutlinedTextField(
@@ -513,6 +516,7 @@ fun CloudBackupSection(
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 FactorOutlinedTextField(
@@ -533,6 +537,7 @@ fun CloudBackupSection(
                     },
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.fillMaxWidth(0.7f)
                 )
                 Row(

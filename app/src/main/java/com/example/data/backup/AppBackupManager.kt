@@ -114,7 +114,7 @@ object AppBackupManager {
         return try {
             val root = JSONObject(rawJson)
             val themeMode = AppThemeMode.fromName(
-                root.optString("appThemeMode", AppThemeMode.BINANCE.name)
+                root.optString("appThemeMode", AppThemeMode.REACT.name)
             )
             val githubRepoUrl = root.optString("githubRepoUrl", DEFAULT_GITHUB_REPO)
                 .ifBlank { DEFAULT_GITHUB_REPO }

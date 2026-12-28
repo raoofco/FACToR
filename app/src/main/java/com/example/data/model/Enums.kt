@@ -25,7 +25,7 @@ enum class FontScalePreset(val label: String, val factor: Float) {
     LARGE("درشت", 1.12f);
 
     companion object {
-        fun fromName(name: String): FontScalePreset = entries.firstOrNull { it.name == name } ?: NORMAL
+        fun fromName(name: String): FontScalePreset = entries.firstOrNull { it.name == name } ?: LARGE
     }
 }
 
@@ -35,7 +35,7 @@ enum class RoundingMode(val label: String, val step: Long) {
     TEN_THOUSAND("رند ۱۰,۰۰۰", 10_000L);
 
     companion object {
-        fun fromName(name: String): RoundingMode = entries.firstOrNull { it.name == name } ?: THOUSAND
+        fun fromName(name: String): RoundingMode = entries.firstOrNull { it.name == name } ?: NONE
     }
 }
 
@@ -68,7 +68,7 @@ enum class AppThemeMode(val label: String, val subtitle: String) {
         fun fromName(name: String): AppThemeMode = when (name) {
             "IPHONE_GLASS" -> SOFT_GLASS
             "FLCLASH" -> FLUTTER
-            else -> entries.firstOrNull { it.name == name } ?: BINANCE
+            else -> entries.firstOrNull { it.name == name } ?: REACT
         }
     }
 }
@@ -134,28 +134,28 @@ enum class PaperTexture(val label: String) {
 }
 
 data class InvoiceTemplate(
-    val businessName: String = "استودیو طراحی و فناوری",
+    val businessName: String = "استودیو Hexxow Group",
     val showBusinessName: Boolean = true,
     val showBusinessLogo: Boolean = false,
     val businessLogoPath: String = "",
     val businessSubtitle: String = "محصولات دیجیتال، حضوری و فروشگاهی",
-    val businessPhone: String = "۰۹۱۲-۰۰۰-۰۰۰۰",
+    val businessPhone: String = "09123456789",
     val showBusinessPhone: Boolean = true,
     val showPhoneIcon: Boolean = true,
     val showSmsIcon: Boolean = false,
     val showWhatsappIcon: Boolean = false,
     val showTelegramIcon: Boolean = false,
-    val showInstagram: Boolean = false,
-    val instagramHandle: String = "",
-    val businessAddress: String = "تهران، خیابان ولیعصر",
+    val showInstagram: Boolean = true,
+    val instagramHandle: String = "hexxow",
+    val businessAddress: String = "آدرس فروشگاه",
     val economicCode: String = "",
-    val invoicePrefix: String = "DF-",
+    val invoicePrefix: String = "F-",
     val nextInvoiceNumber: Int = 1001,
     val footerNote: String = "اعتبار این پیش‌فاکتور تا پایان امروز می‌باشد.",
     val defaultPaperSize: PaperSize = PaperSize.A4,
     val accentColorHex: Long = 0xFFFCD535,
     val headerStyle: HeaderStyle = HeaderStyle.MODERN,
-    val fontScalePreset: FontScalePreset = FontScalePreset.NORMAL,
+    val fontScalePreset: FontScalePreset = FontScalePreset.LARGE,
     val pdfTheme: PdfTheme = PdfTheme.PRINT_LIGHT,
     val showUsdPrices: Boolean = false,
     val showUsdRate: Boolean = false,
@@ -165,7 +165,7 @@ data class InvoiceTemplate(
     val showTableBorders: Boolean = true,
     val usePersianDigits: Boolean = true,
     val defaultTaxPercent: Double = 0.0,
-    val roundingMode: RoundingMode = RoundingMode.THOUSAND
+    val roundingMode: RoundingMode = RoundingMode.NONE
 )
 
 fun InvoiceTemplate.businessPhones(): List<String> =

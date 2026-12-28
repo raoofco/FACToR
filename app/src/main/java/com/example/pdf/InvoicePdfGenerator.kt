@@ -105,21 +105,31 @@ object InvoicePdfGenerator {
             val isVeryDarkAccent = Color.red(accent) + Color.green(accent) + Color.blue(accent) < 260
             val lum = (0.299 * Color.red(accent) + 0.587 * Color.green(accent) + 0.114 * Color.blue(accent))
             val onAccent = if (lum > 140 || (!isVeryDarkAccent && (accent == 0xFFD99B00.toInt() || accent == 0xFFFCD535.toInt() || accent == 0xFF00E676.toInt() || accent == 0xFFB388FF.toInt()))) Color.BLACK else Color.WHITE
+            // Ultra-light ink-saving header tint (8% accent over white) with crisp dark ink
+            val lightHeaderTint = blendRgb(Color.WHITE, accent, 0.08f)
             PdfPalette(
                 bg = Color.WHITE,
-                cardBg = 0xFFF8F8FA.toInt(),
-                altRowBg = 0xFFFAFAFC.toInt(),
-                textPrimary = 0xFF111114.toInt(),
-                textSecondary = 0xFF5A5A66.toInt(),
-                border = 0xFFDCDCE2.toInt(),
+                cardBg = 0xFFF8F9FB.toInt(),
+                altRowBg = 0xFFFCFCFE.toInt(),
+                textPrimary = 0xFF111827.toInt(),
+                textSecondary = 0xFF5B6270.toInt(),
+                border = 0xFFDDE1E8.toInt(),
                 accent = accent,
                 onAccent = onAccent,
-                tableHeaderBg = if (isVeryDarkAccent) accent else 0xFF141416.toInt(),
-                tableHeaderText = if (isVeryDarkAccent) Color.WHITE else 0xFFFFD600.toInt(),
+                tableHeaderBg = if (isVeryDarkAccent) 0xFFF2F3F6.toInt() else lightHeaderTint,
+                tableHeaderText = 0xFF111827.toInt(),
                 discountBadgeBg = 0xFFDC2626.toInt(),
                 discountBadgeText = Color.WHITE
             )
         }
+    }
+
+    private fun blendRgb(base: Int, overlay: Int, fraction: Float): Int {
+        val inv = 1f - fraction
+        val r = (Color.red(base) * inv + Color.red(overlay) * fraction).toInt().coerceIn(0, 255)
+        val g = (Color.green(base) * inv + Color.green(overlay) * fraction).toInt().coerceIn(0, 255)
+        val b = (Color.blue(base) * inv + Color.blue(overlay) * fraction).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
     }
 
     private fun normalizeHandle(raw: String): String {
@@ -220,7 +230,7 @@ object InvoicePdfGenerator {
     private fun hasAnyChannelIcon(template: InvoiceTemplate): Boolean =
         template.showPhoneIcon || template.showSmsIcon || template.showWhatsappIcon || template.showTelegramIcon
 
-    private fun drawContactRow(
+    private fun drawContactRowLeft(
         canvas: Canvas,
         template: InvoiceTemplate,
         useFa: Boolean,
@@ -229,8 +239,7 @@ object InvoicePdfGenerator {
         maxWidth: Float,
         textPaint: TextPaint,
         fillPaint: Paint,
-        strokePaint: Paint,
-        centered: Boolean
+        strokePaint: Paint
     ): Float {
         val phones = if (template.showBusinessPhone) template.businessPhones() else emptyList()
         val showPhone = phones.isNotEmpty()
@@ -238,8 +247,8 @@ object InvoicePdfGenerator {
         if (!showPhone && igHandle.isBlank()) return 0f
 
         var curY = yTop
-        val iconRadius = textPaint.textSize * 0.56f
-        val iconGap = iconRadius * 2f + 3f
+        val iconRadius = textPaint.textSize * 0.52f
+        val iconGap = iconRadius * 2f + 2.8f
 
         if (showPhone) {
             val iconsCount = listOf(
@@ -248,66 +257,48 @@ object InvoicePdfGenerator {
                 template.showWhatsappIcon,
                 template.showTelegramIcon
             ).count { it }
-            val iconsTotalW = if (iconsCount > 0) iconsCount * iconGap + 3f else 0f
+            val iconsTotalW = if (iconsCount > 0) iconsCount * iconGap + 2.5f else 0f
 
             phones.forEachIndexed { idx, rawPhone ->
                 val phoneStr = Formatters.formatDigits(rawPhone, useFa)
-                val phoneTextW = textPaint.measureText(phoneStr)
                 val rowIconsW = if (idx == 0) iconsTotalW else 0f
-                val rowW = phoneTextW + rowIconsW
-                val rowRightX = if (centered) {
-                    xLeft + (maxWidth + rowW) / 2f
-                } else {
-                    xLeft + maxWidth
-                }
-                val rowH = max(textPaint.textSize * 1.35f, if (idx == 0) iconRadius * 2.2f else textPaint.textSize * 1.35f)
+                val rowH = max(textPaint.textSize * 1.32f, if (idx == 0) iconRadius * 2.15f else textPaint.textSize * 1.32f)
                 val cy = curY + rowH / 2f
 
+                var iconCx = xLeft + iconRadius
                 if (idx == 0) {
-                    var iconCx = rowRightX - iconRadius
                     if (template.showPhoneIcon) {
                         drawPhoneIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint, Color.WHITE)
-                        iconCx -= iconGap
+                        iconCx += iconGap
                     }
                     if (template.showSmsIcon) {
                         drawSmsIcon(canvas, iconCx, cy, iconRadius, fillPaint)
-                        iconCx -= iconGap
+                        iconCx += iconGap
                     }
                     if (template.showWhatsappIcon) {
                         drawWhatsappIcon(canvas, iconCx, cy, iconRadius, fillPaint, strokePaint)
-                        iconCx -= iconGap
+                        iconCx += iconGap
                     }
                     if (template.showTelegramIcon) {
                         drawTelegramIcon(canvas, iconCx, cy, iconRadius, fillPaint)
-                        iconCx -= iconGap
+                        iconCx += iconGap
                     }
                 }
 
-                val textRight = rowRightX - rowIconsW
-                val textLeftPos = (textRight - phoneTextW).coerceAtLeast(xLeft)
+                val textLeftPos = (xLeft + rowIconsW).coerceAtMost(xLeft + maxWidth)
                 canvas.drawText(phoneStr, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
-                curY += rowH + 1.5f
+                curY += rowH + 1.8f
             }
         }
 
         if (igHandle.isNotBlank()) {
-            val igTextW = textPaint.measureText(igHandle)
-            val iconW = iconRadius * 2f + 4f
-            val totalW = igTextW + iconW
-            val rowRightX = if (centered) {
-                xLeft + (maxWidth + totalW) / 2f
-            } else {
-                xLeft + maxWidth
-            }
-            val rowH = max(textPaint.textSize * 1.35f, iconRadius * 2.2f)
+            val iconW = iconRadius * 2f + 3.5f
+            val rowH = max(textPaint.textSize * 1.32f, iconRadius * 2.15f)
             val cy = curY + rowH / 2f
 
-            val igCx = rowRightX - iconRadius
-            drawInstagramIcon(canvas, igCx, cy, iconRadius, fillPaint, strokePaint)
-
-            val textLeftPos = (rowRightX - iconW - igTextW).coerceAtLeast(xLeft)
-            canvas.drawText(igHandle, textLeftPos, cy + textPaint.textSize * 0.34f, textPaint)
-            curY += rowH + 2f
+            drawInstagramIcon(canvas, xLeft + iconRadius, cy, iconRadius, fillPaint, strokePaint)
+            canvas.drawText(igHandle, xLeft + iconW, cy + textPaint.textSize * 0.34f, textPaint)
+            curY += rowH + 1.8f
         }
 
         return curY - yTop
@@ -366,6 +357,30 @@ object InvoicePdfGenerator {
                 .setIncludePad(false)
                 .setMaxLines(maxLines)
                 .setLineSpacing(1.5f, 1.15f)
+                .build()
+            canvas.withTranslation(xLeft, yTop) {
+                layout.draw(this)
+            }
+            return layout.height.toFloat()
+        }
+
+        fun drawLtrText(
+            canvas: Canvas,
+            text: String,
+            xLeft: Float,
+            yTop: Float,
+            width: Float,
+            paint: TextPaint,
+            align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+            maxLines: Int = 1
+        ): Float {
+            if (text.isEmpty() || width <= 4f) return 0f
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt())
+                .setAlignment(align)
+                .setTextDirection(TextDirectionHeuristics.LTR)
+                .setIncludePad(false)
+                .setMaxLines(maxLines)
+                .setLineSpacing(1.2f, 1.12f)
                 .build()
             canvas.withTranslation(xLeft, yTop) {
                 layout.draw(this)
@@ -437,7 +452,8 @@ object InvoicePdfGenerator {
         val logoSize = if (isA5) 34f else 44f
         val logoGap = if (isA5) 7f else 9f
 
-        fun drawHeaderLogo(c: Canvas, leftX: Float, topY: Float): Float {
+        // Helper: draws optional logo anchored to the RIGHT edge of the RTL identity block
+        fun drawHeaderLogoRight(c: Canvas, rightEdgeX: Float, topY: Float): Float {
             val bmp = logoBitmap ?: return 0f
             val ratio = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
             val drawW: Float
@@ -450,176 +466,181 @@ object InvoicePdfGenerator {
                 drawW = (logoSize * ratio).coerceAtLeast(1f)
             }
             val offsetY = topY + (logoSize - drawH) / 2f
-            val dst = RectF(leftX, offsetY, leftX + drawW, offsetY + drawH)
+            val drawLeft = rightEdgeX - drawW
+            val dst = RectF(drawLeft, offsetY, rightEdgeX, offsetY + drawH)
             c.drawBitmap(bmp, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             return logoSize + logoGap
         }
 
+        // Shared left-aligned LTR contact + economic code stack helper
+        fun drawLeftMetaContacts(
+            c: Canvas,
+            xLeft: Float,
+            startY: Float,
+            colW: Float
+        ): Float {
+            var y = startY
+            y += drawContactRowLeft(
+                c, template, useFa, xLeft, y, colW, contactPaint, fillPaint, strokePaint
+            )
+            if (template.economicCode.isNotBlank()) {
+                val codeText = Formatters.formatDigits(template.economicCode, useFa)
+                y += drawLtrText(c, codeText, xLeft, y + 1f, colW, metaLabelPaint, Layout.Alignment.ALIGN_NORMAL, 1) + 1f
+            }
+            return y - startY
+        }
+
+        // Shared right-aligned RTL store identity helper (optional logo on far right)
+        fun drawRightIdentity(
+            c: Canvas,
+            rightEdgeX: Float,
+            topY: Float,
+            maxColW: Float,
+            headingPaint: TextPaint,
+            maxTitleLines: Int = 2
+        ): Float {
+            val logoShift = drawHeaderLogoRight(c, rightEdgeX, topY)
+            val textRight = rightEdgeX - logoShift
+            val textW = (maxColW - logoShift).coerceAtLeast(40f)
+            val textLeft = textRight - textW
+            var y = topY
+            if (showTitle) {
+                y += drawRtlText(c, template.businessName, textLeft, y, textW, headingPaint, Layout.Alignment.ALIGN_NORMAL, maxLines = maxTitleLines) + 2.5f
+            }
+            if (template.businessSubtitle.isNotBlank()) {
+                y += drawRtlText(c, template.businessSubtitle, textLeft, y, textW, subPaint, Layout.Alignment.ALIGN_NORMAL, maxLines = 1) + 2.5f
+            }
+            if (template.businessAddress.isNotBlank()) {
+                y += drawRtlText(c, template.businessAddress, textLeft, y, textW, metaLabelPaint, Layout.Alignment.ALIGN_NORMAL, maxLines = 2) + 1.5f
+            }
+            val logoBottom = if (logoShift > 0f) topY + logoSize else topY
+            return max(y, logoBottom) - topY
+        }
+
+        val isDarkPdf = template.pdfTheme == PdfTheme.OLED_DARK
+        val modernTitlePaint = makeTextPaint(17.5f, palette.textPrimary, bold = true)
+        val minimalTitlePaint = makeTextPaint(18f, palette.textPrimary, bold = true)
+        val invNumText = Formatters.formatDigits(invoice.invoiceNumber, useFa)
+        val invDateText = Formatters.formatDigits(invoice.jalaliDate, useFa)
+
         when (template.headerStyle) {
             HeaderStyle.MODERN -> {
-                val badgeW = contentW * 0.34f
-                val badgeH = if (isA5) 54f else 66f
-                // Invoice # & Date box strictly on the RIGHT
-                val badgeLeft = margin + contentW - badgeW
-                val badgeRect = RectF(badgeLeft, cursorY, margin + contentW, cursorY + badgeH)
-                fillPaint.color = palette.accent
-                canvas.drawRoundRect(badgeRect, 8f, 8f, fillPaint)
+                // Stripe/Linear-inspired modern header:
+                // LEFT (LTR): crisp soft-tinted invoice badge + left-aligned phones/@instagram/code
+                // RIGHT (RTL): logo (far right) + business name, subtitle, address
+                val leftColW = contentW * 0.37f
+                val colGap = 16f
+                val rightColW = contentW - leftColW - colGap
+                val rightEdge = margin + contentW
 
-                val badgeTitlePaint = makeTextPaint(11f, palette.onAccent, bold = true)
-                val badgeSubPaint = makeTextPaint(8.5f, palette.onAccent)
-                drawRtlText(
-                    canvas,
-                    "فاکتور فروش",
-                    badgeRect.left + 8f,
-                    badgeRect.top + 8f,
-                    badgeRect.width() - 16f,
-                    badgeTitlePaint,
-                    Layout.Alignment.ALIGN_CENTER,
-                    1
-                )
-                drawRtlText(
-                    canvas,
-                    "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}",
-                    badgeRect.left + 8f,
-                    badgeRect.top + (if (isA5) 24f else 28f),
-                    badgeRect.width() - 16f,
-                    badgeSubPaint,
-                    Layout.Alignment.ALIGN_CENTER,
-                    1
-                )
-                drawRtlText(
-                    canvas,
-                    "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}",
-                    badgeRect.left + 8f,
-                    badgeRect.top + (if (isA5) 38f else 44f),
-                    badgeRect.width() - 16f,
-                    badgeSubPaint,
-                    Layout.Alignment.ALIGN_CENTER,
-                    1
-                )
+                val badgeH = 56f
+                val badgeRect = RectF(margin, cursorY, margin + leftColW, cursorY + badgeH)
+                if (isDarkPdf) {
+                    fillPaint.color = palette.accent
+                    canvas.drawRoundRect(badgeRect, 7f, 7f, fillPaint)
+                    val bTitle = makeTextPaint(9.5f, palette.onAccent, bold = true)
+                    val bNum = makeTextPaint(10.5f, palette.onAccent, bold = true)
+                    val bDate = makeTextPaint(8.0f, palette.onAccent)
+                    drawRtlText(canvas, "فاکتور فروش", badgeRect.left + 9f, badgeRect.top + 6f, badgeRect.width() - 18f, bTitle, Layout.Alignment.ALIGN_OPPOSITE, 1)
+                    drawLtrText(canvas, invNumText, badgeRect.left + 9f, badgeRect.top + 22f, badgeRect.width() - 18f, bNum, Layout.Alignment.ALIGN_NORMAL, 1)
+                    drawLtrText(canvas, invDateText, badgeRect.left + 9f, badgeRect.top + 38f, badgeRect.width() - 18f, bDate, Layout.Alignment.ALIGN_NORMAL, 1)
+                } else {
+                    // Ink-saving tinted card with a sharp left accent bar
+                    fillPaint.color = blendRgb(Color.WHITE, palette.accent, 0.08f)
+                    canvas.drawRoundRect(badgeRect, 7f, 7f, fillPaint)
+                    strokePaint.color = blendRgb(palette.border, palette.accent, 0.35f)
+                    strokePaint.strokeWidth = 0.8f
+                    canvas.drawRoundRect(badgeRect, 7f, 7f, strokePaint)
+                    fillPaint.color = palette.accent
+                    canvas.drawRoundRect(RectF(badgeRect.left, badgeRect.top + 6f, badgeRect.left + 3.2f, badgeRect.bottom - 6f), 2f, 2f, fillPaint)
 
-                // Store Name & Details strictly on the LEFT (with optional logo)
-                val logoShift = drawHeaderLogo(canvas, margin, cursorY + 2f)
-                val infoLeft = margin + logoShift
-                val infoW = (contentW - badgeW - 12f - logoShift).coerceAtLeast(40f)
-                var infoY = cursorY + 2f
-                if (showTitle) {
-                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 2) + 3f
+                    val bTitle = makeTextPaint(8.2f, palette.textSecondary, bold = true)
+                    val bNum = makeTextPaint(10.8f, palette.textPrimary, bold = true)
+                    val bDate = makeTextPaint(8.2f, palette.textSecondary)
+                    drawRtlText(canvas, "فاکتور فروش", badgeRect.left + 10f, badgeRect.top + 6.5f, badgeRect.width() - 18f, bTitle, Layout.Alignment.ALIGN_OPPOSITE, 1)
+                    drawLtrText(canvas, invNumText, badgeRect.left + 10f, badgeRect.top + 21f, badgeRect.width() - 18f, bNum, Layout.Alignment.ALIGN_NORMAL, 1)
+                    drawLtrText(canvas, invDateText, badgeRect.left + 10f, badgeRect.top + 38f, badgeRect.width() - 18f, bDate, Layout.Alignment.ALIGN_NORMAL, 1)
                 }
-                if (template.businessSubtitle.isNotBlank()) {
-                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
-                }
-                infoY += drawContactRow(
-                    canvas, template, useFa, infoLeft, infoY, infoW, contactPaint, fillPaint, strokePaint, centered = false
-                )
-                val extraLine = buildString {
-                    if (template.economicCode.isNotBlank()) append("شناسه: ${Formatters.formatDigits(template.economicCode, useFa)}")
-                    if (template.businessAddress.isNotBlank()) {
-                        if (isNotEmpty()) append("  •  ")
-                        append(template.businessAddress)
-                    }
-                }
-                if (extraLine.isNotBlank()) {
-                    infoY += drawRtlText(canvas, extraLine, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
-                }
-                val logoBottom = if (logoShift > 0f) cursorY + 2f + logoSize else cursorY
-                cursorY = max(max(badgeRect.bottom, infoY), logoBottom) + (if (isA5) 10f else 14f)
+
+                val leftContactsH = drawLeftMetaContacts(canvas, margin, badgeRect.bottom + 6f, leftColW)
+                val leftBottom = badgeRect.bottom + 6f + leftContactsH
+                val rightH = drawRightIdentity(canvas, rightEdge, cursorY + 2f, rightColW, modernTitlePaint, maxTitleLines = 2)
+                val rightBottom = cursorY + 2f + rightH
+
+                cursorY = max(leftBottom, rightBottom) + 12f
             }
 
             HeaderStyle.CLASSIC -> {
+                // Swiss executive framed header:
+                // Crisp outer frame + thin vertical rule separating LEFT (LTR metadata) and RIGHT (RTL identity)
                 val boxStart = cursorY
-                val innerPad = 10f
+                val innerPad = 12f
                 val innerW = contentW - innerPad * 2f
-                val badgeW = innerW * 0.34f
-                val badgeLeft = margin + contentW - innerPad - badgeW
-                val badgeH = if (isA5) 48f else 56f
-                val topY = cursorY + 10f
+                val leftColW = innerW * 0.37f
+                val divGap = 14f
+                val rightColW = innerW - leftColW - divGap * 2f
+                val topY = cursorY + innerPad
+                val leftX = margin + innerPad
+                val rightEdge = margin + contentW - innerPad
 
-                // Right-side framed box for Invoice # & Date
-                val docRect = RectF(badgeLeft, topY, margin + contentW - innerPad, topY + badgeH)
+                // Framed invoice number/date box on the LEFT
+                val docH = 50f
+                val docRect = RectF(leftX, topY, leftX + leftColW, topY + docH)
                 strokePaint.color = palette.accent
-                strokePaint.strokeWidth = 1.2f
+                strokePaint.strokeWidth = 1.15f
                 canvas.drawRoundRect(docRect, 5f, 5f, strokePaint)
 
-                drawRtlText(canvas, "فاکتور فروش", docRect.left + 6f, docRect.top + 5f, docRect.width() - 12f, metaValuePaint, Layout.Alignment.ALIGN_CENTER, 1)
-                drawRtlText(canvas, "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 20f else 23f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
-                drawRtlText(canvas, "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}", docRect.left + 6f, docRect.top + (if (isA5) 33f else 38f), docRect.width() - 12f, metaLabelPaint, Layout.Alignment.ALIGN_CENTER, 1)
+                val cTitle = makeTextPaint(8.0f, palette.textSecondary, bold = true)
+                val cNum = makeTextPaint(10.0f, palette.textPrimary, bold = true)
+                val cDate = makeTextPaint(8.0f, palette.textSecondary)
+                drawRtlText(canvas, "فاکتور فروش", docRect.left + 8f, docRect.top + 5.5f, docRect.width() - 16f, cTitle, Layout.Alignment.ALIGN_OPPOSITE, 1)
+                drawLtrText(canvas, invNumText, docRect.left + 8f, docRect.top + 19f, docRect.width() - 16f, cNum, Layout.Alignment.ALIGN_NORMAL, 1)
+                drawLtrText(canvas, invDateText, docRect.left + 8f, docRect.top + 34.5f, docRect.width() - 16f, cDate, Layout.Alignment.ALIGN_NORMAL, 1)
 
-                // Left-side Store info (with optional logo)
-                val logoShift = drawHeaderLogo(canvas, margin + innerPad, topY)
-                val infoLeft = margin + innerPad + logoShift
-                val infoW = (innerW - badgeW - 12f - logoShift).coerceAtLeast(40f)
-                var infoY = topY
-                if (showTitle) {
-                    infoY += drawRtlText(canvas, template.businessName, infoLeft, infoY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 3f
-                }
-                if (template.businessSubtitle.isNotBlank()) {
-                    infoY += drawRtlText(canvas, template.businessSubtitle, infoLeft, infoY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, 1) + 3f
-                }
-                infoY += drawContactRow(
-                    canvas, template, useFa, infoLeft, infoY, infoW, contactPaint, fillPaint, strokePaint, centered = false
-                )
-                val meta = listOfNotNull(
-                    template.businessAddress.takeIf { it.isNotBlank() },
-                    template.economicCode.takeIf { it.isNotBlank() }?.let { "شناسه: ${Formatters.formatDigits(it, useFa)}" }
-                ).joinToString("  •  ")
-                if (meta.isNotBlank()) {
-                    infoY += drawRtlText(canvas, meta, infoLeft, infoY, infoW, metaLabelPaint, Layout.Alignment.ALIGN_OPPOSITE, 2) + 2f
-                }
-                val logoBottom = if (logoShift > 0f) topY + logoSize else topY
-                val boxBottom = max(max(docRect.bottom, infoY), logoBottom) + 10f
+                val leftContactsH = drawLeftMetaContacts(canvas, leftX, docRect.bottom + 6f, leftColW)
+                val leftBottom = docRect.bottom + 6f + leftContactsH
+
+                val rightH = drawRightIdentity(canvas, rightEdge, topY + 2f, rightColW, titlePaint, maxTitleLines = 2)
+                val rightBottom = topY + 2f + rightH
+
+                val boxBottom = max(leftBottom, rightBottom) + innerPad
+
+                // Thin vertical divider between LTR metadata & RTL identity columns
+                val sepX = leftX + leftColW + divGap
                 strokePaint.color = palette.border
-                strokePaint.strokeWidth = 1f
+                strokePaint.strokeWidth = 0.7f
+                canvas.drawLine(sepX, boxStart + 10f, sepX, boxBottom - 10f, strokePaint)
+
+                // Outer frame
+                strokePaint.color = palette.border
+                strokePaint.strokeWidth = 0.95f
                 canvas.drawRoundRect(RectF(margin, boxStart, margin + contentW, boxBottom), 6f, 6f, strokePaint)
-                cursorY = boxBottom + (if (isA5) 10f else 14f)
+                cursorY = boxBottom + 12f
             }
 
             HeaderStyle.MINIMAL -> {
-                var leftY = cursorY
-                val logoShift = drawHeaderLogo(canvas, margin, cursorY)
-                val infoLeft = margin + logoShift
-                val infoW = (contentW * 0.60f - logoShift).coerceAtLeast(40f)
-                val badgeW = contentW * 0.36f
-                val badgeLeft = margin + contentW - badgeW
+                // Ultra-clean European typographic minimal header:
+                // Generous breathing room, LEFT (LTR invoice meta + contacts), RIGHT (RTL store identity), thin accent underline
+                val topY = cursorY + 4f
+                val leftColW = contentW * 0.37f
+                val colGap = 16f
+                val rightColW = contentW - leftColW - colGap
+                val rightEdge = margin + contentW
 
-                // Store name & details strictly on LEFT
-                if (showTitle) {
-                    leftY += drawRtlText(canvas, template.businessName, infoLeft, leftY, infoW, titlePaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 2f
-                }
-                if (template.businessSubtitle.isNotBlank()) {
-                    leftY += drawRtlText(canvas, template.businessSubtitle, infoLeft, leftY, infoW, subPaint, Layout.Alignment.ALIGN_OPPOSITE, maxLines = 1) + 3f
-                }
-                leftY += drawContactRow(
-                    canvas, template, useFa, infoLeft, leftY, infoW, contactPaint, fillPaint, strokePaint, centered = false
-                )
+                var leftY = topY
+                val mNumPaint = makeTextPaint(11.5f, palette.textPrimary, bold = true)
+                val mDatePaint = makeTextPaint(8.4f, palette.textSecondary)
+                leftY += drawLtrText(canvas, invNumText, margin, leftY, leftColW, mNumPaint, Layout.Alignment.ALIGN_NORMAL, 1) + 2f
+                leftY += drawLtrText(canvas, invDateText, margin, leftY, leftColW, mDatePaint, Layout.Alignment.ALIGN_NORMAL, 1) + 5f
+                leftY += drawLeftMetaContacts(canvas, margin, leftY, leftColW)
 
-                // Invoice # & Date box strictly on RIGHT
-                val rightBottom = cursorY + 32f
-                drawRtlText(
-                    canvas,
-                    "شماره: ${Formatters.formatDigits(invoice.invoiceNumber, useFa)}",
-                    badgeLeft,
-                    cursorY + 3f,
-                    badgeW,
-                    metaValuePaint,
-                    Layout.Alignment.ALIGN_NORMAL,
-                    1
-                )
-                drawRtlText(
-                    canvas,
-                    "تاریخ: ${Formatters.formatDigits(invoice.jalaliDate, useFa)}",
-                    badgeLeft,
-                    cursorY + 17f,
-                    badgeW,
-                    metaLabelPaint,
-                    Layout.Alignment.ALIGN_NORMAL,
-                    1
-                )
-                val logoBottom = if (logoShift > 0f) cursorY + logoSize else cursorY
-                val lineY = max(max(leftY, rightBottom), logoBottom) + 4f
+                val rightH = drawRightIdentity(canvas, rightEdge, topY, rightColW, minimalTitlePaint, maxTitleLines = 2)
+                val rightBottom = topY + rightH
+
+                val lineY = max(leftY, rightBottom) + 8f
                 fillPaint.color = palette.accent
-                canvas.drawRect(margin, lineY, margin + contentW, lineY + 2f, fillPaint)
-                cursorY = lineY + (if (isA5) 10f else 14f)
+                canvas.drawRect(margin, lineY, margin + contentW, lineY + 1.8f, fillPaint)
+                cursorY = lineY + 12f
             }
         }
         logoBitmap?.let { if (!it.isRecycled) it.recycle() }
@@ -699,6 +720,11 @@ object InvoicePdfGenerator {
             val rect = RectF(margin, yTop, margin + contentW, yTop + tableHeaderH)
             fillPaint.color = palette.tableHeaderBg
             c.drawRoundRect(rect, 5f, 5f, fillPaint)
+            if (template.pdfTheme != PdfTheme.OLED_DARK) {
+                // Thin bottom accent rule replaces heavy black fill for ink-saving prints
+                fillPaint.color = palette.accent
+                c.drawRect(margin + 2f, yTop + tableHeaderH - 1.5f, margin + contentW - 2f, yTop + tableHeaderH, fillPaint)
+            }
             val ty = yTop + (tableHeaderH - thPaint.textSize) / 2f - 1f
 
             drawRtlText(c, "ردیف", idxLeft + 2f, ty, colIdxW - 4f, thPaint, Layout.Alignment.ALIGN_CENTER, 1)

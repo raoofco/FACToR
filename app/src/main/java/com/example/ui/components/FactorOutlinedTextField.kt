@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AppTheme
@@ -123,7 +126,8 @@ fun FactorOutlinedTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape? = null,
     colors: TextFieldColors? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    forceLtr: Boolean = false
 ) {
     val p = AppTheme.palette
     val density = LocalDensity.current
@@ -219,7 +223,13 @@ fun FactorOutlinedTextField(
     val lobeCornerPx = with(density) { LOBE_CORNER_RADIUS.toPx() }
     val shoulderPx = with(density) { LOBE_SHOULDER_WIDTH.toPx() }
     val strokePx = with(density) { strokeWidth.toPx() }
-    val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
+    val mergedTextStyle = textStyle.merge(
+        TextStyle(
+            color = resolvedTextColor,
+            textDirection = if (forceLtr) TextDirection.Ltr else textStyle.textDirection,
+            textAlign = if (forceLtr) TextAlign.Left else textStyle.textAlign
+        )
+    )
 
     Column(modifier = modifier) {
         Box(
@@ -344,11 +354,27 @@ fun FactorOutlinedTextField(
                 interactionSource = actualInteraction,
                 cursorBrush = SolidColor(if (isError) p.danger else p.primary),
                 decorationBox = { innerTextField ->
+                    val directedInnerField: @Composable () -> Unit = if (forceLtr) {
+                        {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                innerTextField()
+                            }
+                        }
+                    } else innerTextField
+                    val directedPlaceholder: (@Composable () -> Unit)? = if (forceLtr && placeholder != null) {
+                        {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    placeholder()
+                                }
+                            }
+                        }
+                    } else placeholder
                     OutlinedTextFieldDefaults.DecorationBox(
                         value = value,
                         visualTransformation = visualTransformation,
-                        innerTextField = innerTextField,
-                        placeholder = placeholder,
+                        innerTextField = directedInnerField,
+                        placeholder = directedPlaceholder,
                         label = measuredLabel,
                         leadingIcon = leadingIcon,
                         trailingIcon = trailingIcon,

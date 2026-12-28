@@ -450,6 +450,7 @@ fun BarcodeScannerDialog(
                                     focusedContainerColor = p.well,
                                     unfocusedContainerColor = p.well
                                 ),
+                                forceLtr = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("scanner_manual_input")

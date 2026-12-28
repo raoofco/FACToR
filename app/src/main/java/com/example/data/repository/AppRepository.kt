@@ -76,10 +76,12 @@ class AppRepository(
     }
 
     suspend fun resetAllDefaultsToInitialState() {
-        settingsStore.saveAppThemeMode(AppThemeMode.BINANCE)
+        settingsStore.saveAppThemeMode(AppThemeMode.REACT)
+        settingsStore.saveAppAccentPreset(com.example.data.model.AppAccentPreset.YOUTUBE_RED)
         settingsStore.saveTemplate(InvoiceTemplate())
         settingsStore.saveGithubRepoUrl(com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO)
         settingsStore.setAutoFetchOnStart(true)
+        settingsStore.setBottomBarStyle(com.example.data.local.BottomBarStyle.SMILE)
         settingsStore.clearCustomCategories()
         serviceDao.deleteAll()
     }

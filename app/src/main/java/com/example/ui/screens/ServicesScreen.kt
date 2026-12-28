@@ -1108,6 +1108,7 @@ private fun ServiceEditorBottomSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier
                         .weight(0.58f)
                         .testTag("service_usd_input")
@@ -1159,6 +1160,7 @@ private fun ServiceEditorBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
+                forceLtr = true,
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .testTag("service_toman_input")
@@ -1369,6 +1371,7 @@ private fun ServiceEditorBottomSheet(
                     singleLine = true,
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("service_barcode_input")

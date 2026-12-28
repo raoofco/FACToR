@@ -303,7 +303,7 @@ class CloudBackupRepository(private val db: FirebaseFirestore) {
             }
 
             val data = snap.data ?: return Result.failure(IllegalStateException("داده بکاپ خالی است"))
-            val themeMode = AppThemeMode.fromName(data["themeMode"] as? String ?: AppThemeMode.BINANCE.name)
+            val themeMode = AppThemeMode.fromName(data["themeMode"] as? String ?: AppThemeMode.REACT.name)
             val githubRepoUrl = (data["githubRepoUrl"] as? String)?.ifBlank {
                 com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO
             } ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO

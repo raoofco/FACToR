@@ -334,6 +334,7 @@ fun InvoicesScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
+                                        forceLtr = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("custom_invoice_date_input")
@@ -409,6 +410,7 @@ fun InvoicesScreen(
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                             shape = RoundedCornerShape(p.wellRadius),
                                             colors = oledTextFieldColors(),
+                                            forceLtr = true,
                                             modifier = Modifier.weight(1f)
                                         )
                                         FactorOutlinedTextField(
@@ -591,6 +593,7 @@ fun InvoicesScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
+                                        forceLtr = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     FactorOutlinedTextField(
@@ -610,6 +613,7 @@ fun InvoicesScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         shape = RoundedCornerShape(p.wellRadius),
                                         colors = oledTextFieldColors(),
+                                        forceLtr = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1164,6 +1168,7 @@ private fun CustomItemBottomSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.weight(1.4f)
                 )
                 FactorOutlinedTextField(
@@ -1174,6 +1179,7 @@ private fun CustomItemBottomSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(p.wellRadius),
                     colors = oledTextFieldColors(),
+                    forceLtr = true,
                     modifier = Modifier.weight(0.6f)
                 )
             }
@@ -1209,6 +1215,7 @@ private fun CustomItemBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(p.wellRadius),
                 colors = oledTextFieldColors(),
+                forceLtr = true,
                 modifier = Modifier.fillMaxWidth(0.7f)
             )
             FactorOutlinedTextField(

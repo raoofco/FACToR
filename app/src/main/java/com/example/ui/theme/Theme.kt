@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AppAccentPreset
 import com.example.data.model.AppThemeMode
 
-val LocalAppPalette = staticCompositionLocalOf<AppThemePalette> { BinancePalette }
+val LocalAppPalette = staticCompositionLocalOf<AppThemePalette> {
+    applyAccentOverride(ReactPalette, AppAccentPreset.YOUTUBE_RED)
+}
 
 object AppTheme {
     val palette: AppThemePalette
@@ -23,8 +25,8 @@ object AppTheme {
 
 @Composable
 fun FactorTheme(
-    themeMode: AppThemeMode = AppThemeMode.BINANCE,
-    accentPreset: AppAccentPreset? = null,
+    themeMode: AppThemeMode = AppThemeMode.REACT,
+    accentPreset: AppAccentPreset? = AppAccentPreset.YOUTUBE_RED,
     content: @Composable () -> Unit
 ) {
     val palette = remember(themeMode, accentPreset) {

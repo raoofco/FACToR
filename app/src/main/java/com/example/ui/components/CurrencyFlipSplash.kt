@@ -214,7 +214,7 @@ fun CurrencyFlipSplash(
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 3.sp,
-                color = p.primary.copy(alpha = 0.94f),
+                color = Color(0xFFFCD535),
                 modifier = Modifier.graphicsLayer {
                     val textT = (progress.value / 0.25f).coerceIn(0f, 1f)
                     alpha = 0.35f + 0.65f * textT

@@ -271,8 +271,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
             pagerScrollJob?.cancel()
             snapshotFlow { scrubTargetPos.floatValue }.collect { rawPos ->
                 val clamped = rawPos.coerceIn(0f, (tabs.size - 1).toFloat())
-                val page = kotlin.math.floor(clamped).toInt().coerceIn(0, tabs.lastIndex)
-                val offsetFrac = (clamped - page).coerceIn(0f, 1f)
+                val page = clamped.roundToInt().coerceIn(0, tabs.lastIndex)
+                val offsetFrac = (clamped - page).coerceIn(-0.499f, 0.499f)
                 pagerState.scrollToPage(page = page, pageOffsetFraction = offsetFrac)
             }
         }

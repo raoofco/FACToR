@@ -45,7 +45,7 @@ enum class BottomBarStyle(val label: String) {
 
     companion object {
         fun fromName(raw: String?): BottomBarStyle =
-            entries.firstOrNull { it.name == raw } ?: LINEAR
+            entries.firstOrNull { it.name == raw } ?: SMILE
     }
 }
 
@@ -121,11 +121,11 @@ class SettingsStore(private val context: Context) {
     }
 
     val appThemeModeFlow: Flow<AppThemeMode> = context.dataStore.data.map { p ->
-        AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name)
+        AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.REACT.name)
     }
 
     val appAccentPresetFlow: Flow<AppAccentPreset?> = context.dataStore.data.map { p ->
-        AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET])
+        AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET]) ?: AppAccentPreset.YOUTUBE_RED
     }
 
     val catalogV2SeededFlow: Flow<Boolean> = context.dataStore.data.map { p ->
@@ -162,14 +162,14 @@ class SettingsStore(private val context: Context) {
         when {
             !saved.isNullOrBlank() -> BottomBarStyle.fromName(saved)
             p[Keys.TRIANGULAR_BOTTOM_BAR] == true -> BottomBarStyle.TRIANGULAR
-            else -> BottomBarStyle.LINEAR
+            else -> BottomBarStyle.SMILE
         }
     }
     val bottomBarFloatingFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         val style = when {
             !p[Keys.BOTTOM_BAR_STYLE].isNullOrBlank() -> BottomBarStyle.fromName(p[Keys.BOTTOM_BAR_STYLE])
             p[Keys.TRIANGULAR_BOTTOM_BAR] == true -> BottomBarStyle.TRIANGULAR
-            else -> BottomBarStyle.LINEAR
+            else -> BottomBarStyle.SMILE
         }
         if (style == BottomBarStyle.SMILE) true else (p[Keys.BOTTOM_BAR_FLOATING] ?: true)
     }
@@ -294,7 +294,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setBottomBarFloating(floating: Boolean) {
         context.dataStore.edit { p ->
             val currentStyle = p[Keys.BOTTOM_BAR_STYLE]?.let(BottomBarStyle::fromName)
-                ?: if (p[Keys.TRIANGULAR_BOTTOM_BAR] == true) BottomBarStyle.TRIANGULAR else BottomBarStyle.LINEAR
+                ?: if (p[Keys.TRIANGULAR_BOTTOM_BAR] == true) BottomBarStyle.TRIANGULAR else BottomBarStyle.SMILE
             p[Keys.BOTTOM_BAR_FLOATING] = if (currentStyle == BottomBarStyle.SMILE) true else floating
         }
     }
@@ -378,8 +378,8 @@ class SettingsStore(private val context: Context) {
         val p = context.dataStore.data.first()
         val savePass = p[Keys.WEBDAV_SAVE_PASSWORD] ?: false
         return StartupSnapshot(
-            themeMode = AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.BINANCE.name),
-            accentPreset = AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET]),
+            themeMode = AppThemeMode.fromName(p[Keys.APP_THEME_MODE] ?: AppThemeMode.REACT.name),
+            accentPreset = AppAccentPreset.fromName(p[Keys.APP_ACCENT_PRESET]) ?: AppAccentPreset.YOUTUBE_RED,
             githubRepoUrl = p[Keys.GITHUB_REPO_URL]?.takeIf { it.isNotBlank() }
                 ?: com.example.data.backup.AppBackupManager.DEFAULT_GITHUB_REPO,
             rateState = parseRateState(p),
