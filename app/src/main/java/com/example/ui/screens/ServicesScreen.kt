@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -476,6 +477,44 @@ fun ServicesScreen(
                                             }
                                         }
                                     }
+                                    if (service.costUsdPrice > 0.0) {
+                                        val costToman = remember(service.costUsdPrice, rateState.activeRateToman, template.roundingMode) {
+                                            Formatters.convertUsdToToman(
+                                                usd = service.costUsdPrice,
+                                                usdRateToman = rateState.activeRateToman,
+                                                rounding = template.roundingMode
+                                            )
+                                        }
+                                        val profitToman = toman - costToman
+                                        val profitPct = if (costToman > 0L) {
+                                            (profitToman.toDouble() * 100.0) / costToman.toDouble()
+                                        } else 0.0
+                                        val profitColor = if (profitToman < 0L) p.danger else p.positive
+                                        val sign = if (profitToman > 0L) "+" else ""
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(profitColor.copy(alpha = 0.14f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.TrendingUp,
+                                                contentDescription = "میزان سود",
+                                                tint = profitColor,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = "سود: $sign${Formatters.formatToman(profitToman, useFa, withUnit = true)} (${Formatters.formatPercent(profitPct, useFa)})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = profitColor,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
 
                                 HorizontalDivider(color = p.border.copy(alpha = 0.45f))
@@ -752,6 +791,22 @@ private fun ServiceEditorBottomSheet(
             } else addServiceDraft.tomanText
         )
     }
+    var costUsdText by remember {
+        mutableStateOf(
+            if (initial != null) {
+                if (initial.costUsdPrice > 0.0) Formatters.formatUsdForInput(initial.costUsdPrice) else ""
+            } else addServiceDraft.costUsdText
+        )
+    }
+    var costTomanText by remember {
+        mutableStateOf(
+            if (initial != null) {
+                if (initial.costUsdPrice > 0.0 && activeRateToman > 0L) {
+                    Formatters.convertUsdToToman(initial.costUsdPrice, activeRateToman, template.roundingMode).toString()
+                } else ""
+            } else addServiceDraft.costTomanText
+        )
+    }
     var unit by remember { mutableStateOf(initial?.unit ?: addServiceDraft.unit.ifBlank { "پروژه" }) }
     var category by remember {
         mutableStateOf(
@@ -784,12 +839,15 @@ private fun ServiceEditorBottomSheet(
     fun syncDraftIfNew() {
         if (isNew) {
             val hasAny = name.isNotBlank() || usdText.isNotBlank() || tomanText.isNotBlank() ||
+                costUsdText.isNotBlank() || costTomanText.isNotBlank() ||
                 description.isNotBlank() || barcode.isNotBlank() || isStarred
             onUpdateDraft(
                 AddServiceDraft(
                     name = name,
                     usdText = usdText,
                     tomanText = tomanText,
+                    costUsdText = costUsdText,
+                    costTomanText = costTomanText,
                     unit = unit,
                     category = if (isFromAllTab) category else addServiceDraft.category,
                     description = description,
@@ -803,6 +861,8 @@ private fun ServiceEditorBottomSheet(
 
     val usdVal = Formatters.parseDouble(usdText) ?: 0.0
     val tomanVal = Formatters.parseLong(tomanText) ?: 0L
+    val costUsdVal = Formatters.parseDouble(costUsdText) ?: 0.0
+    val costTomanVal = Formatters.parseLong(costTomanText) ?: 0L
     val unitPresets = listOf("پروژه", "ساعت", "دستگاه", "عدد", "متر", "ترک", "تابلو", "مورد")
     val categoryPresets = remember(existingCategories, localCustomCategories, category) {
         (existingCategories + localCustomCategories + listOfNotNull(category.takeIf { it.isNotBlank() })).distinct()
@@ -953,12 +1013,14 @@ private fun ServiceEditorBottomSheet(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    if (isNew && (name.isNotBlank() || usdText.isNotBlank() || description.isNotBlank() || barcode.isNotBlank())) {
+                    if (isNew && (name.isNotBlank() || usdText.isNotBlank() || costUsdText.isNotBlank() || description.isNotBlank() || barcode.isNotBlank())) {
                         TextButton(
                             onClick = {
                                 name = ""
                                 usdText = ""
                                 tomanText = ""
+                                costUsdText = ""
+                                costTomanText = ""
                                 unit = "پروژه"
                                 category = if (isFromAllTab) "" else activeCategoryTab
                                 description = ""
@@ -1423,6 +1485,108 @@ private fun ServiceEditorBottomSheet(
                 modifier = Modifier.fillMaxWidth(0.7f)
             )
 
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(color = p.border.copy(alpha = 0.55f))
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.TrendingUp,
+                    contentDescription = null,
+                    tint = p.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "بهای تمام شده (اختیاری - برای محاسبه سود)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FactorOutlinedTextField(
+                    value = costUsdText,
+                    onValueChange = { raw ->
+                        val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = true)
+                        costUsdText = clean
+                        val parsedUsd = clean.toDoubleOrNull() ?: 0.0
+                        costTomanText = if (parsedUsd > 0.0 && activeRateToman > 0L) {
+                            Formatters.convertUsdToToman(parsedUsd, activeRateToman, template.roundingMode).toString()
+                        } else ""
+                        syncDraftIfNew()
+                    },
+                    label = { Text("بهای دلاری") },
+                    prefix = { Text("$", color = p.primary, fontWeight = FontWeight.Bold) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    forceLtr = true,
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .testTag("service_cost_usd_input")
+                )
+                FactorOutlinedTextField(
+                    value = costTomanText,
+                    onValueChange = { raw ->
+                        val clean = Formatters.sanitizeNumberInput(raw, allowDecimal = false)
+                        costTomanText = clean
+                        val parsedToman = clean.toLongOrNull() ?: 0L
+                        costUsdText = if (parsedToman > 0L && activeRateToman > 0L) {
+                            Formatters.formatUsdForInput(parsedToman.toDouble() / activeRateToman.toDouble())
+                        } else ""
+                        syncDraftIfNew()
+                    },
+                    label = { Text("بهای تومانی") },
+                    suffix = { Text("تومان", color = p.textSecondary, style = MaterialTheme.typography.labelSmall) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    forceLtr = true,
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .testTag("service_cost_toman_input")
+                )
+            }
+
+            if (costUsdVal > 0.0 && tomanVal > 0L) {
+                val effectiveCostToman = if (costTomanVal > 0L) costTomanVal else {
+                    Formatters.convertUsdToToman(costUsdVal, activeRateToman, template.roundingMode)
+                }
+                val previewProfit = tomanVal - effectiveCostToman
+                val previewPct = if (effectiveCostToman > 0L) {
+                    (previewProfit.toDouble() * 100.0) / effectiveCostToman.toDouble()
+                } else 0.0
+                val profitColor = if (previewProfit < 0L) p.danger else p.positive
+                val sign = if (previewProfit > 0L) "+" else ""
+                Text(
+                    text = "سود هر واحد: $sign${Formatters.formatToman(previewProfit, useFa, withUnit = true)} (${Formatters.formatPercent(previewPct, useFa)})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = profitColor,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(profitColor.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            } else {
+                Text(
+                    text = "در صورت خالی گذاشتن بهای تمام شده، سود برای این آیتم نمایش داده نمی‌شود.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.textTertiary
+                )
+            }
+
             YellowPrimaryButton(
                 text = if (initial == null) "ذخیره آیتم" else "ثبت تغییرات",
                 enabled = name.isNotBlank() && usdVal > 0.0,
@@ -1440,7 +1604,8 @@ private fun ServiceEditorBottomSheet(
                             isStarred = isStarred,
                             invoiceAddCount = initial?.invoiceAddCount ?: 0,
                             sortOrder = initial?.sortOrder ?: 0,
-                            createdAt = initial?.createdAt ?: System.currentTimeMillis()
+                            createdAt = initial?.createdAt ?: System.currentTimeMillis(),
+                            costUsdPrice = costUsdVal.coerceAtLeast(0.0)
                         )
                     )
                 },

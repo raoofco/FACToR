@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -360,16 +361,33 @@ fun FactorOutlinedTextField(
                     interactionSource = actualInteraction,
                     cursorBrush = SolidColor(if (isError) p.danger else p.primary),
                     decorationBox = { innerTextField ->
+                        // Shift text/placeholder slightly downward to sit dead-center inside the
+                        // drawn contour box [boxTop..boxBottom] WITHOUT altering measuredLabel,
+                        // topPadding, contentPadding, or the top pill lobe geometry.
+                        val textCenterShiftY = if (hasLabel) (if (compact) 3.dp else 3.5.dp) else 0.dp
+                        val centeredPlaceholder: @Composable (() -> Unit)? = placeholder?.let { ph ->
+                            { Box(modifier = Modifier.offset(y = textCenterShiftY)) { ph() } }
+                        }
+                        val centeredPrefix: @Composable (() -> Unit)? = prefix?.let { px ->
+                            { Box(modifier = Modifier.offset(y = textCenterShiftY)) { px() } }
+                        }
+                        val centeredSuffix: @Composable (() -> Unit)? = suffix?.let { sx ->
+                            { Box(modifier = Modifier.offset(y = textCenterShiftY)) { sx() } }
+                        }
                         OutlinedTextFieldDefaults.DecorationBox(
                             value = value,
                             visualTransformation = visualTransformation,
-                            innerTextField = innerTextField,
-                            placeholder = placeholder,
+                            innerTextField = {
+                                Box(modifier = Modifier.offset(y = textCenterShiftY)) {
+                                    innerTextField()
+                                }
+                            },
+                            placeholder = centeredPlaceholder,
                             label = measuredLabel,
                             leadingIcon = leadingIcon,
                             trailingIcon = trailingIcon,
-                            prefix = prefix,
-                            suffix = suffix,
+                            prefix = centeredPrefix,
+                            suffix = centeredSuffix,
                             supportingText = null,
                             singleLine = singleLine,
                             enabled = enabled,

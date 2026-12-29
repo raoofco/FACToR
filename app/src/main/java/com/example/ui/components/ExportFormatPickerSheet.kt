@@ -175,7 +175,7 @@ private fun FormatOptionCard(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = UbuntuFamily),
+                        style = MaterialTheme.typography.titleSmall,
                         color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )

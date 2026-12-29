@@ -211,7 +211,7 @@ fun CloudBackupSection(
                     } else {
                         Text(
                             text = user.displayName.firstOrNull()?.uppercase() ?: "F",
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = UbuntuFamily),
+                            style = MaterialTheme.typography.titleMedium,
                             color = p.primary,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -229,7 +229,7 @@ fun CloudBackupSection(
                     if (!user.email.isNullOrBlank()) {
                         Text(
                             text = user.email,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = UbuntuFamily),
+                            style = MaterialTheme.typography.labelSmall,
                             color = p.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -371,7 +371,7 @@ fun CloudBackupSection(
                 )
                 Text(
                     text = donateDraft.ifBlank { CloudAccountUiState.DEFAULT_DONATE_URL },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = UbuntuFamily),
+                    style = MaterialTheme.typography.labelSmall,
                     color = p.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -653,7 +653,7 @@ private fun OAuthProviderInfoChip(
         Column {
             Text(
                 text = name,
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = UbuntuFamily),
+                style = MaterialTheme.typography.labelMedium,
                 color = p.textPrimary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1

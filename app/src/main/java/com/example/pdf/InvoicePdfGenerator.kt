@@ -829,7 +829,9 @@ object InvoicePdfGenerator {
         cursorY += if (isA5) 12f else 18f
 
         val hasDiscount = template.showDiscountAndTax && invoice.discountAmountToman > 0L
-        val neededBottomH = (if (template.showSignatureBox) (if (isA5) 136f else 175f) else (if (isA5) 95f else 125f))
+        val showProfitRow = invoice.showProfitInInvoice && items.any { it.costUsdUnitPrice > 0.0 }
+        val neededBottomH = (if (template.showSignatureBox) (if (isA5) 136f else 175f) else (if (isA5) 95f else 125f)) +
+            (if (showProfitRow) 18f else 0f)
         if (cursorY + neededBottomH > bottomLimit) {
             drawFooterPageNumber(canvas, pageNum)
             pdf.finishPage(page)
@@ -851,17 +853,21 @@ object InvoicePdfGenerator {
         val grandLabelPaint = makeTextPaint(9.5f, palette.onAccent, bold = true)
         val grandValuePaint = makeTextPaint(12f, palette.onAccent, bold = true)
 
-        val effDiscountPct = if (invoice.subtotalToman > 0L && invoice.discountAmountToman > 0L) {
-            (invoice.discountAmountToman.toDouble() * 100.0) / invoice.subtotalToman.toDouble()
+        val preDiscountTotal = if (template.showDiscountAndTax) invoice.subtotalToman + invoice.taxAmountToman else invoice.subtotalToman
+        val effDiscountPct = if (preDiscountTotal > 0L && invoice.discountAmountToman > 0L) {
+            (invoice.discountAmountToman.toDouble() * 100.0) / preDiscountTotal.toDouble()
         } else invoice.discountPercent
 
         val summaryRows = buildList {
             add("جمع کل اقلام" to Formatters.formatToman(invoice.subtotalToman, useFa, withUnit = true))
+            if (template.showDiscountAndTax && invoice.taxAmountToman > 0L) {
+                add("مالیات (${Formatters.formatPercent(invoice.taxPercent, useFa)})" to Formatters.formatToman(invoice.taxAmountToman, useFa, withUnit = true))
+            }
             if (hasDiscount) {
                 add("مبلغ تخفیف" to "-${Formatters.formatToman(invoice.discountAmountToman, useFa, withUnit = true)}")
             }
-            if (template.showDiscountAndTax && invoice.taxAmountToman > 0L) {
-                add("مالیات (${Formatters.formatPercent(invoice.taxPercent, useFa)})" to Formatters.formatToman(invoice.taxAmountToman, useFa, withUnit = true))
+            if (showProfitRow) {
+                add("میزان سود" to Formatters.formatToman(invoice.profitToman, useFa, withUnit = true))
             }
         }
 
@@ -888,8 +894,8 @@ object InvoicePdfGenerator {
         canvas.drawRoundRect(grandRect, 8f, 8f, fillPaint)
 
         if (hasDiscount) {
-            // Top line inside final block: strikethrough original total + "XX% OFF" badge
-            val strikeText = Formatters.formatToman(invoice.subtotalToman, useFa, withUnit = true)
+            // Top line inside final block: strikethrough original total (after tax) + "XX% OFF" badge
+            val strikeText = Formatters.formatToman(preDiscountTotal, useFa, withUnit = true)
             val strikePaint = makeTextPaint(8.8f, palette.onAccent, bold = false).apply {
                 alpha = 185
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -299,11 +300,11 @@ fun RadialFontPopupOverlay(
             val overlayW = with(density) { maxWidth.toPx() }
             val overlayH = with(density) { maxHeight.toPx() }
 
-            val orbitRadiusPx = with(density) { 96.dp.toPx() }
-            val pillWidthPx = with(density) { 78.dp.toPx() }
-            val pillHeightPx = with(density) { 38.dp.toPx() }
+            val orbitRadiusPx = with(density) { 104.dp.toPx() }
+            val pillWidthPx = with(density) { 86.dp.toPx() }
+            val pillHeightPx = with(density) { 48.dp.toPx() }
             val edgeMarginX = orbitRadiusPx + pillWidthPx * 0.6f + with(density) { 12.dp.toPx() }
-            val edgeMarginY = orbitRadiusPx + pillHeightPx * 0.8f + with(density) { 16.dp.toPx() }
+            val edgeMarginY = orbitRadiusPx + pillHeightPx * 0.75f + with(density) { 16.dp.toPx() }
 
             val rawCenter = state.anchorCenterInRoot - overlayOriginInRoot
             val safeCenter = Offset(
@@ -390,7 +391,7 @@ fun RadialFontPopupOverlay(
                                 y = (pillCenter.y - pillHeightPx * 0.5f).roundToInt()
                             )
                         }
-                        .size(width = 78.dp, height = 38.dp)
+                        .size(width = 86.dp, height = 48.dp)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -398,14 +399,14 @@ fun RadialFontPopupOverlay(
                         }
                         .shadow(
                             elevation = (4f + 10f * proximity).dp,
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(18.dp),
                             ambientColor = Color.Black.copy(alpha = 0.45f),
                             spotColor = Color.Black.copy(alpha = 0.65f)
                         )
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(
                             color = if (isHovered) Color.White else p.surfaceElevated.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(50)
+                            shape = RoundedCornerShape(18.dp)
                         )
                         .border(
                             width = if (isHovered) 2.2.dp else if (isActive) 1.6.dp else 1.dp,
@@ -414,19 +415,31 @@ fun RadialFontPopupOverlay(
                                 isActive -> p.primary.copy(alpha = 0.85f)
                                 else -> Color.White.copy(alpha = 0.25f)
                             },
-                            shape = RoundedCornerShape(50)
+                            shape = RoundedCornerShape(18.dp)
                         )
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "نمونه",
-                        fontFamily = fontFamilyForPreset(font),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = if (isHovered) Color(0xFF121418) else Color.White,
-                        maxLines = 1
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "نمونه",
+                            fontFamily = fontFamilyForPreset(font),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            lineHeight = 16.sp,
+                            color = if (isHovered) Color(0xFF121418) else Color.White,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = font.label,
+                            fontFamily = fontFamilyForPreset(font),
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            color = if (isHovered) Color(0xFF3E4552) else Color.White.copy(alpha = 0.78f),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

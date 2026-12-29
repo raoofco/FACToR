@@ -9,12 +9,18 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.google.android.gms.common.api.ApiException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -146,9 +152,37 @@ fun onGoogleSignInClicked(
             } else {
                 onAuthError("نوع اعتبارنامه دریافتی معتبر نیست")
             }
+        } catch (e: NoCredentialException) {
+            Log.e("Auth", "Google Sign-In NoCredentialException: ${e.message}", e)
+            onAuthError("حساب گوگل در دستگاه پیدا نشد یا گواهی SHA-1 این نسخه (Release) در Firebase ثبت نشده است")
+        } catch (e: GetCredentialUnsupportedException) {
+            Log.e("Auth", "Google Sign-In unsupported: ${e.message}", e)
+            onAuthError("سرویس ورود با گوگل (Google Play Services) روی این دستگاه پشتیبانی نمی‌شود یا قدیمی است")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.e("Auth", "Google Sign-In provider config error: ${e.message}", e)
+            onAuthError("پیکربندی ورود با گوگل روی دستگاه ناقص است")
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Google Sign-In CredentialException (${e.type}): ${e.message}", e)
+            onAuthError("خطا در پنجره ورود گوگل: ${e.errorMessage?.toString() ?: e.type}")
+        } catch (e: FirebaseAuthException) {
+            Log.e("Auth", "FirebaseAuthException (${e.errorCode}): ${e.message}", e)
+            val msg = when (e.errorCode) {
+                "ERROR_INVALID_CREDENTIAL" -> "اعتبارنامه گوگل نامعتبر است؛ ثبت SHA-1 نسخه امضاشده در Firebase را بررسی کنید"
+                "ERROR_NETWORK_REQUEST_FAILED" -> "خطای شبکه؛ اتصال اینترنت یا VPN را بررسی کنید"
+                else -> "خطای احراز هویت (${e.errorCode})"
+            }
+            onAuthError(msg)
+        } catch (e: ApiException) {
+            Log.e("Auth", "Google ApiException (${e.statusCode}): ${e.message}", e)
+            val msg = if (e.statusCode == 10) {
+                "خطای Developer (کد 10): اثر انگشت SHA-1 کلید امضای این APK در Firebase Console ثبت نشده است"
+            } else {
+                "خطای سرویس گوگل (کد ${e.statusCode})"
+            }
+            onAuthError(msg)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

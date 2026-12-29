@@ -185,6 +185,7 @@ class CloudBackupRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "name" to s.name,
                     "usdPrice" to s.usdPrice,
+                    "costUsdPrice" to s.costUsdPrice,
                     "unit" to s.unit,
                     "category" to s.category,
                     "description" to s.description,
@@ -366,7 +367,8 @@ class CloudBackupRepository(private val db: FirebaseFirestore) {
                     barcode = item["barcode"] as? String ?: "",
                     isStarred = item["isStarred"] as? Boolean ?: false,
                     invoiceAddCount = (item["invoiceAddCount"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
-                    sortOrder = (item["sortOrder"] as? Number)?.toInt() ?: idx
+                    sortOrder = (item["sortOrder"] as? Number)?.toInt() ?: idx,
+                    costUsdPrice = (item["costUsdPrice"] as? Number)?.toDouble()?.takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
                 )
             }
 

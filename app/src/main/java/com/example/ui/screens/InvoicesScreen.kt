@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PostAdd
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -638,6 +639,9 @@ fun InvoicesScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 SummaryMiniRow("جمع اقلام", Formatters.formatToman(totals.subtotalToman, useFa, withUnit = true))
+                                if (totals.taxAmountToman > 0) {
+                                    SummaryMiniRow("مالیات", Formatters.formatToman(totals.taxAmountToman, useFa, withUnit = true))
+                                }
                                 if (totals.discountAmountToman > 0) {
                                     Row(
                                         modifier = Modifier
@@ -674,8 +678,75 @@ fun InvoicesScreen(
                                         }
                                     }
                                 }
-                                if (totals.taxAmountToman > 0) {
-                                    SummaryMiniRow("مالیات", Formatters.formatToman(totals.taxAmountToman, useFa, withUnit = true))
+                                if (draft.showProfitInInvoice && totals.hasAnyCostPrice) {
+                                    val profitColor = if (totals.profitToman < 0L) p.danger else p.positive
+                                    val sign = if (totals.profitToman > 0L) "+" else ""
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "میزان سود فاکتور",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = p.textSecondary
+                                        )
+                                        Text(
+                                            text = "$sign${Formatters.formatToman(totals.profitToman, useFa, withUnit = true)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = profitColor,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Profit visibility toggle card (placed last after Discount/Tax/Notes)
+                        item {
+                            OledCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(p.wellRadius))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onUpdateDraftMeta { it.copy(showProfitInInvoice = !it.showProfitInInvoice) }
+                                        }
+                                        .padding(vertical = 2.dp)
+                                        .testTag("show_profit_in_invoice_toggle"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TrendingUp,
+                                        contentDescription = null,
+                                        tint = if (draft.showProfitInInvoice) p.positive else p.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "نمایش میزان سود فاکتور",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (draft.showProfitInInvoice) p.positive else p.textPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (totals.hasAnyCostPrice) {
+                                                "نمایش سود محاسبه‌شده در فاکتور ساز و خروجی PDF"
+                                            } else {
+                                                "برای محاسبه سود، بهای تمام شده آیتم‌ها را وارد کنید"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = p.textSecondary
+                                        )
+                                    }
+                                    SkeuoSwitch(
+                                        checked = draft.showProfitInInvoice,
+                                        onCheckedChange = { v -> onUpdateDraftMeta { it.copy(showProfitInInvoice = v) } }
+                                    )
                                 }
                             }
                         }
@@ -719,7 +790,7 @@ fun InvoicesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = Formatters.formatToman(totals.subtotalToman, useFa),
+                                        text = Formatters.formatToman(totals.subtotalToman + totals.taxAmountToman, useFa),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = p.textSecondary,
                                         textDecoration = TextDecoration.LineThrough,

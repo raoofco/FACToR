@@ -1476,7 +1476,7 @@ fun TemplateEditorScreen(
                         } else {
                             Text(
                                 text = "R",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = UbuntuFamily),
+                                style = MaterialTheme.typography.headlineMedium,
                                 color = p.primary,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.testTag("developer_github_avatar")
@@ -1485,7 +1485,7 @@ fun TemplateEditorScreen(
                     }
                     Text(
                         text = "raoofco",
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = UbuntuFamily),
+                        style = MaterialTheme.typography.titleMedium,
                         color = p.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1501,7 +1501,7 @@ fun TemplateEditorScreen(
                     ) {
                         Text(
                             text = "2027",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = UbuntuFamily),
+                            style = MaterialTheme.typography.labelSmall,
                             color = p.textSecondary
                         )
                         Text(

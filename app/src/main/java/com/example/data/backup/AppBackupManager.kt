@@ -96,6 +96,7 @@ object AppBackupManager {
                 servicesArr.put(JSONObject().apply {
                     put("name", s.name)
                     put("usdPrice", s.usdPrice)
+                    put("costUsdPrice", s.costUsdPrice)
                     put("unit", s.unit)
                     put("category", s.category)
                     put("description", s.description)
@@ -182,7 +183,8 @@ object AppBackupManager {
                                 barcode = obj.optString("barcode", ""),
                                 isStarred = obj.optBoolean("isStarred", false),
                                 invoiceAddCount = obj.optInt("invoiceAddCount", 0).coerceAtLeast(0),
-                                sortOrder = obj.optInt("sortOrder", i)
+                                sortOrder = obj.optInt("sortOrder", i),
+                                costUsdPrice = obj.optDouble("costUsdPrice", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
                             )
                         )
                     }

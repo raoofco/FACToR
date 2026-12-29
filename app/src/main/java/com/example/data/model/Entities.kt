@@ -19,13 +19,16 @@ data class ServiceEntity(
     val isStarred: Boolean = false,
     val invoiceAddCount: Int = 0,
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val costUsdPrice: Double = 0.0
 )
 
 data class AddServiceDraft(
     val name: String = "",
     val usdText: String = "",
     val tomanText: String = "",
+    val costUsdText: String = "",
+    val costTomanText: String = "",
     val unit: String = "",
     val category: String = "",
     val description: String = "",
@@ -53,7 +56,9 @@ data class InvoiceEntity(
     val discountAmountToman: Long,
     val taxAmountToman: Long,
     val totalToman: Long,
-    val notes: String
+    val notes: String,
+    val showProfitInInvoice: Boolean = false,
+    val profitToman: Long = 0L
 )
 
 @Entity(
@@ -77,7 +82,8 @@ data class InvoiceItemEntity(
     val usdUnitPrice: Double,
     val tomanUnitPrice: Long,
     val quantity: Int,
-    val lineTotalToman: Long
+    val lineTotalToman: Long,
+    val costUsdUnitPrice: Double = 0.0
 )
 
 data class InvoiceWithItems(
@@ -97,5 +103,6 @@ data class DraftInvoiceItem(
     val unit: String = "عدد",
     val usdUnitPrice: Double,
     val customTomanUnitPrice: Long? = null,
-    val quantity: Int = 1
+    val quantity: Int = 1,
+    val costUsdUnitPrice: Double = 0.0
 )

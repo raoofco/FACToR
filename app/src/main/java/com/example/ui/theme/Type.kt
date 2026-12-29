@@ -19,49 +19,49 @@ val VazirmatnFamily = FontFamily(
     Font(R.font.vazirmatn, FontWeight.ExtraBold)
 )
 
-val IbmPlexSansArabicFamily = FontFamily(
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Light),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Medium),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.SemiBold),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.ExtraBold)
+val LalezarFamily = FontFamily(
+    Font(R.font.lalezar, FontWeight.Light),
+    Font(R.font.lalezar, FontWeight.Normal),
+    Font(R.font.lalezar, FontWeight.Medium),
+    Font(R.font.lalezar, FontWeight.SemiBold),
+    Font(R.font.lalezar, FontWeight.Bold),
+    Font(R.font.lalezar, FontWeight.ExtraBold)
 )
 
-val ReadexProFamily = FontFamily(
-    Font(R.font.readex_pro, FontWeight.Light),
-    Font(R.font.readex_pro, FontWeight.Normal),
-    Font(R.font.readex_pro, FontWeight.Medium),
-    Font(R.font.readex_pro, FontWeight.SemiBold),
-    Font(R.font.readex_pro, FontWeight.Bold),
-    Font(R.font.readex_pro, FontWeight.ExtraBold)
+val AmiriFamily = FontFamily(
+    Font(R.font.amiri, FontWeight.Light),
+    Font(R.font.amiri, FontWeight.Normal),
+    Font(R.font.amiri, FontWeight.Medium),
+    Font(R.font.amiri, FontWeight.SemiBold),
+    Font(R.font.amiri, FontWeight.Bold),
+    Font(R.font.amiri, FontWeight.ExtraBold)
 )
 
-val NotoSansArabicFamily = FontFamily(
-    Font(R.font.noto_sans_arabic, FontWeight.Light),
-    Font(R.font.noto_sans_arabic, FontWeight.Normal),
-    Font(R.font.noto_sans_arabic, FontWeight.Medium),
-    Font(R.font.noto_sans_arabic, FontWeight.SemiBold),
-    Font(R.font.noto_sans_arabic, FontWeight.Bold),
-    Font(R.font.noto_sans_arabic, FontWeight.ExtraBold)
+val ElMessiriFamily = FontFamily(
+    Font(R.font.el_messiri, FontWeight.Light),
+    Font(R.font.el_messiri, FontWeight.Normal),
+    Font(R.font.el_messiri, FontWeight.Medium),
+    Font(R.font.el_messiri, FontWeight.SemiBold),
+    Font(R.font.el_messiri, FontWeight.Bold),
+    Font(R.font.el_messiri, FontWeight.ExtraBold)
 )
 
-val NotoNaskhArabicFamily = FontFamily(
-    Font(R.font.noto_naskh_arabic, FontWeight.Light),
-    Font(R.font.noto_naskh_arabic, FontWeight.Normal),
-    Font(R.font.noto_naskh_arabic, FontWeight.Medium),
-    Font(R.font.noto_naskh_arabic, FontWeight.SemiBold),
-    Font(R.font.noto_naskh_arabic, FontWeight.Bold),
-    Font(R.font.noto_naskh_arabic, FontWeight.ExtraBold)
+val MarheyFamily = FontFamily(
+    Font(R.font.marhey, FontWeight.Light),
+    Font(R.font.marhey, FontWeight.Normal),
+    Font(R.font.marhey, FontWeight.Medium),
+    Font(R.font.marhey, FontWeight.SemiBold),
+    Font(R.font.marhey, FontWeight.Bold),
+    Font(R.font.marhey, FontWeight.ExtraBold)
 )
 
-val RubikFamily = FontFamily(
-    Font(R.font.rubik, FontWeight.Light),
-    Font(R.font.rubik, FontWeight.Normal),
-    Font(R.font.rubik, FontWeight.Medium),
-    Font(R.font.rubik, FontWeight.SemiBold),
-    Font(R.font.rubik, FontWeight.Bold),
-    Font(R.font.rubik, FontWeight.ExtraBold)
+val ArefRuqaaFamily = FontFamily(
+    Font(R.font.aref_ruqaa, FontWeight.Light),
+    Font(R.font.aref_ruqaa, FontWeight.Normal),
+    Font(R.font.aref_ruqaa, FontWeight.Medium),
+    Font(R.font.aref_ruqaa, FontWeight.SemiBold),
+    Font(R.font.aref_ruqaa, FontWeight.Bold),
+    Font(R.font.aref_ruqaa, FontWeight.ExtraBold)
 )
 
 val UbuntuFamily = FontFamily(
@@ -75,11 +75,11 @@ val UbuntuFamily = FontFamily(
 
 fun fontFamilyForPreset(preset: AppFontFamily): FontFamily = when (preset) {
     AppFontFamily.VAZIRMATN -> VazirmatnFamily
-    AppFontFamily.IBM_PLEX -> IbmPlexSansArabicFamily
-    AppFontFamily.READEX_PRO -> ReadexProFamily
-    AppFontFamily.NOTO_SANS -> NotoSansArabicFamily
-    AppFontFamily.NOTO_NASKH -> NotoNaskhArabicFamily
-    AppFontFamily.RUBIK -> RubikFamily
+    AppFontFamily.LALEZAR -> LalezarFamily
+    AppFontFamily.AMIRI -> AmiriFamily
+    AppFontFamily.EL_MESSIRI -> ElMessiriFamily
+    AppFontFamily.MARHEY -> MarheyFamily
+    AppFontFamily.AREF_RUQAA -> ArefRuqaaFamily
 }
 
 fun buildAppTypography(
@@ -100,14 +100,14 @@ fun buildAppTypography(
 
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = UbuntuFamily,
+            fontFamily = activeFamily,
             fontWeight = w(FontWeight.ExtraBold),
             fontSize = (36f * s).sp,
             lineHeight = (44f * s).sp,
             fontFeatureSettings = "tnum"
         ),
         displayMedium = TextStyle(
-            fontFamily = UbuntuFamily,
+            fontFamily = activeFamily,
             fontWeight = w(FontWeight.Bold),
             fontSize = (28f * s).sp,
             lineHeight = (36f * s).sp,

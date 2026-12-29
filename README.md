@@ -4,7 +4,7 @@
 
 ### دلار تکون خورد؟ فاکتورت عقب نمی‌مونه.
 
-![Version](https://img.shields.io/badge/version-0.1.2-FF0033?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.4-FF0033?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![RTL](https://img.shields.io/badge/RTL-First-111111?style=for-the-badge)

@@ -35,7 +35,7 @@ enum class RoundingMode(val label: String, val step: Long) {
     TEN_THOUSAND("رند ۱۰,۰۰۰", 10_000L);
 
     companion object {
-        fun fromName(name: String): RoundingMode = entries.firstOrNull { it.name == name } ?: NONE
+        fun fromName(name: String): RoundingMode = entries.firstOrNull { it.name == name } ?: THOUSAND
     }
 }
 
@@ -95,11 +95,11 @@ enum class AppAccentPreset(
 
 enum class AppFontFamily(val label: String) {
     VAZIRMATN("وزیر"),
-    IBM_PLEX("IBM Plex"),
-    READEX_PRO("Readex Pro"),
-    NOTO_SANS("Noto Sans"),
-    NOTO_NASKH("Noto Naskh"),
-    RUBIK("Rubik");
+    LALEZAR("لاله‌زار"),
+    AMIRI("امیری"),
+    EL_MESSIRI("المسیری"),
+    MARHEY("مرحی"),
+    AREF_RUQAA("رقعه");
 
     companion object {
         fun fromName(name: String?): AppFontFamily =
@@ -192,7 +192,7 @@ data class InvoiceTemplate(
     val showTableBorders: Boolean = true,
     val usePersianDigits: Boolean = true,
     val defaultTaxPercent: Double = 0.0,
-    val roundingMode: RoundingMode = RoundingMode.NONE
+    val roundingMode: RoundingMode = RoundingMode.THOUSAND
 )
 
 fun InvoiceTemplate.businessPhones(): List<String> =

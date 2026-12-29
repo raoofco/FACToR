@@ -82,6 +82,7 @@ data class InvoiceDraftState(
     val taxPercent: Double = 0.0,
     val useCustomTax: Boolean = false,
     val notes: String = "",
+    val showProfitInInvoice: Boolean = false,
     val items: List<DraftInvoiceItem> = emptyList()
 )
 
@@ -94,7 +95,9 @@ data class ComputedDraftTotals(
     val effectiveDiscountPercent: Double,
     val taxAmountToman: Long,
     val totalToman: Long,
-    val effectiveTaxPercent: Double
+    val effectiveTaxPercent: Double,
+    val profitToman: Long = 0L,
+    val hasAnyCostPrice: Boolean = false
 )
 
 enum class ExportFormat(val label: String) {
@@ -860,7 +863,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     description = service.description,
                     unit = service.unit,
                     usdUnitPrice = service.usdPrice,
-                    quantity = 1
+                    quantity = 1,
+                    costUsdUnitPrice = service.costUsdPrice
                 )
             }
             d.copy(items = updatedItems)
@@ -929,7 +933,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         unit: String,
         usdUnitPrice: Double,
         customTomanUnitPrice: Long?,
-        quantity: Int
+        quantity: Int,
+        costUsdUnitPrice: Double = 0.0
     ) {
         _draft.update { d ->
             d.copy(
@@ -940,7 +945,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     unit = unit.trim().ifBlank { "عدد" },
                     usdUnitPrice = usdUnitPrice,
                     customTomanUnitPrice = customTomanUnitPrice,
-                    quantity = quantity.coerceAtLeast(1)
+                    quantity = quantity.coerceAtLeast(1),
+                    costUsdUnitPrice = costUsdUnitPrice
                 )
             )
         }
@@ -989,19 +995,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tpl: InvoiceTemplate = template.value
     ): ComputedDraftTotals {
         var originalSubtotal = 0L
+        var costedOriginalSubtotal = 0L
+        var grossProfitToman = 0L
+        var hasAnyCostPrice = false
         val convertedItems = draftState.items.map { item ->
             val rawUnitToman = item.customTomanUnitPrice ?: Formatters.convertUsdToToman(
                 usd = item.usdUnitPrice,
                 usdRateToman = rateToman,
                 rounding = tpl.roundingMode
             )
-            originalSubtotal += rawUnitToman * item.quantity.toLong()
+            val qty = item.quantity.toLong()
+            originalSubtotal += rawUnitToman * qty
+            if (item.costUsdUnitPrice > 0.0) {
+                val unitCostToman = Formatters.convertUsdToToman(
+                    usd = item.costUsdUnitPrice,
+                    usdRateToman = rateToman,
+                    rounding = tpl.roundingMode
+                )
+                grossProfitToman += (rawUnitToman - unitCostToman) * qty
+                costedOriginalSubtotal += rawUnitToman * qty
+                hasAnyCostPrice = true
+            }
             val displayedUnitToman = if (draftState.noLossDiscount) {
                 Formatters.ceilToNoLoss50(rawUnitToman)
             } else {
                 rawUnitToman
             }
-            val lineTotal = displayedUnitToman * item.quantity.toLong()
+            val lineTotal = displayedUnitToman * qty
             InvoiceItemEntity(
                 invoiceId = 0L,
                 title = item.title,
@@ -1010,23 +1030,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 usdUnitPrice = item.usdUnitPrice,
                 tomanUnitPrice = displayedUnitToman,
                 quantity = item.quantity,
-                lineTotalToman = lineTotal
+                lineTotalToman = lineTotal,
+                costUsdUnitPrice = item.costUsdUnitPrice
             )
         }
         val subtotal = convertedItems.sumOf { it.lineTotalToman }
         val noLossMarkup = (subtotal - originalSubtotal).coerceAtLeast(0L)
         val extraPercentDisc = ((originalSubtotal * draftState.discountPercent) / 100.0).roundToLong()
-        // No-loss discount subtracts ONLY the rounded-up 50k markup (+ optional % discount).
-        // Fixed discount option has been removed.
-        val discountAmount = (noLossMarkup + extraPercentDisc).coerceIn(0L, subtotal)
-        val effDiscountPercent = if (subtotal > 0L && discountAmount > 0L) {
-            (discountAmount.toDouble() * 100.0) / subtotal.toDouble()
-        } else 0.0
-        val afterDiscount = (subtotal - discountAmount).coerceAtLeast(0L)
         val effTax = if (draftState.useCustomTax) draftState.taxPercent else tpl.defaultTaxPercent
-        val taxAmount = ((afterDiscount * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
+        val taxAmount = ((subtotal * effTax) / 100.0).roundToLong().coerceAtLeast(0L)
+        val totalBeforeDiscount = subtotal + taxAmount
+        // Both no-loss markup discount and extra percentage discount are subtracted AFTER tax.
+        val discountAmount = (noLossMarkup + extraPercentDisc).coerceIn(0L, totalBeforeDiscount)
+        val effDiscountPercent = if (totalBeforeDiscount > 0L && discountAmount > 0L) {
+            (discountAmount.toDouble() * 100.0) / totalBeforeDiscount.toDouble()
+        } else 0.0
         // Final payable total always rounds UP to the nearest 10,000 Toman
-        val total = Formatters.ceilTo10k(afterDiscount + taxAmount)
+        val total = Formatters.ceilTo10k((totalBeforeDiscount - discountAmount).coerceAtLeast(0L))
+        // Profit tracks only items with a cost price set, minus their proportional extra discount
+        val costedExtraDisc = if (hasAnyCostPrice && draftState.discountPercent > 0.0) {
+            ((costedOriginalSubtotal * draftState.discountPercent) / 100.0).roundToLong()
+        } else 0L
+        val netProfitToman = grossProfitToman - costedExtraDisc
         return ComputedDraftTotals(
             items = convertedItems,
             originalSubtotalToman = originalSubtotal,
@@ -1036,7 +1061,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             effectiveDiscountPercent = effDiscountPercent,
             taxAmountToman = taxAmount,
             totalToman = total,
-            effectiveTaxPercent = effTax
+            effectiveTaxPercent = effTax,
+            profitToman = netProfitToman,
+            hasAnyCostPrice = hasAnyCostPrice
         )
     }
 
@@ -1126,7 +1153,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             discountAmountToman = computed.discountAmountToman,
             taxAmountToman = computed.taxAmountToman,
             totalToman = computed.totalToman,
-            notes = d.notes.trim()
+            notes = d.notes.trim(),
+            showProfitInInvoice = d.showProfitInInvoice,
+            profitToman = computed.profitToman
         )
         _pendingExportTarget.value = PreviewTarget(
             invoice = entity,
@@ -1265,7 +1294,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 unit = it.unit,
                 usdUnitPrice = it.usdUnitPrice,
                 customTomanUnitPrice = if (it.usdUnitPrice <= 0.0) it.tomanUnitPrice else null,
-                quantity = it.quantity
+                quantity = it.quantity,
+                costUsdUnitPrice = it.costUsdUnitPrice
             )
         }
         _draft.value = InvoiceDraftState(
@@ -1278,6 +1308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             taxPercent = record.invoice.taxPercent,
             useCustomTax = true,
             notes = record.invoice.notes,
+            showProfitInInvoice = record.invoice.showProfitInInvoice,
             items = draftItems
         )
         _activeTab.value = AppTab.INVOICES
