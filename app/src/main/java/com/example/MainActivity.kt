@@ -29,7 +29,12 @@ class MainActivity : ComponentActivity() {
             val themeMode by vm.appThemeMode.collectAsStateWithLifecycle()
             val savedAccent by vm.appAccentPreset.collectAsStateWithLifecycle()
             val liveAccent by vm.livePreviewAccent.collectAsStateWithLifecycle()
+            val savedFont by vm.appFontFamily.collectAsStateWithLifecycle()
+            val liveFont by vm.livePreviewFont.collectAsStateWithLifecycle()
+            val appFontSize by vm.appFontSizePreset.collectAsStateWithLifecycle()
+            val appFontBold by vm.appFontBold.collectAsStateWithLifecycle()
             val effectiveAccent = liveAccent ?: savedAccent
+            val effectiveFont = liveFont ?: savedFont
             val bgArgb = paletteForMode(themeMode).background.toArgb()
 
             LaunchedEffect(bgArgb) {
@@ -39,7 +44,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            FactorTheme(themeMode = themeMode, accentPreset = effectiveAccent) {
+            FactorTheme(
+                themeMode = themeMode,
+                accentPreset = effectiveAccent,
+                appFontFamily = effectiveFont,
+                appFontSizePreset = appFontSize,
+                appFontBold = appFontBold
+            ) {
                 FactorApp(viewModel = vm)
             }
         }

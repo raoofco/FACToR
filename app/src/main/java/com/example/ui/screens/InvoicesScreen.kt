@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalOffer
@@ -103,6 +104,7 @@ fun InvoicesScreen(
     onAddServiceToDraft: (ServiceEntity) -> Unit,
     onAddCustomItem: (String, String, String, Double, Long?, Int) -> Unit,
     onUpdateItemQty: (Long, Int) -> Unit,
+    onUpdateItemPricing: (Long, Double, Long?) -> Unit = { _, _, _ -> },
     onRemoveItem: (Long) -> Unit,
     onClearDraft: () -> Unit,
     onOpenPreview: () -> Unit,
@@ -117,6 +119,7 @@ fun InvoicesScreen(
     var subTab by remember { mutableIntStateOf(0) } // 0 = builder, 1 = history
     var showServicePicker by remember { mutableStateOf(false) }
     var showCustomItemSheet by remember { mutableStateOf(false) }
+    var editingPriceItem by remember { mutableStateOf<Pair<DraftInvoiceItem, Long>?>(null) }
     var customerExpanded by remember { mutableStateOf(true) }
     var deleteTarget by remember { mutableStateOf<InvoiceWithItems?>(null) }
 
@@ -480,11 +483,12 @@ fun InvoicesScreen(
                                 modifier = Modifier.animateItem(),
                                 onDecrement = { onUpdateItemQty(draftItem.localId, draftItem.quantity - 1) },
                                 onIncrement = { onUpdateItemQty(draftItem.localId, draftItem.quantity + 1) },
+                                onEditPrice = { editingPriceItem = draftItem to computedItem.tomanUnitPrice },
                                 onRemove = { onRemoveItem(draftItem.localId) }
                             )
                         }
 
-                        // Discount & Tax & Notes card
+                        // Discount & Tax & Notes card (extra breathing room below last draft item)
                         item {
                             var discPctText by remember(draft.editingInvoiceId) {
                                 mutableStateOf(if (draft.discountPercent > 0) draft.discountPercent.toString().removeSuffix(".0") else "")
@@ -493,6 +497,7 @@ fun InvoicesScreen(
                                 mutableStateOf(if (totals.effectiveTaxPercent > 0) totals.effectiveTaxPercent.toString().removeSuffix(".0") else "")
                             }
 
+                            Spacer(modifier = Modifier.height(10.dp))
                             OledCard(contentPadding = PaddingValues(14.dp)) {
                                 Text(
                                     text = "تخفیف، مالیات و یادداشت",
@@ -900,6 +905,20 @@ fun InvoicesScreen(
         )
     }
 
+    editingPriceItem?.let { (item, currentUnitToman) ->
+        TempPriceOverrideDialog(
+            item = item,
+            currentUnitToman = currentUnitToman,
+            activeRateToman = rateState.activeRateToman,
+            template = template,
+            onDismiss = { editingPriceItem = null },
+            onSave = { newUsd, newCustomToman ->
+                onUpdateItemPricing(item.localId, newUsd, newCustomToman)
+                editingPriceItem = null
+            }
+        )
+    }
+
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -924,6 +943,128 @@ fun InvoicesScreen(
 }
 
 @Composable
+private fun TempPriceOverrideDialog(
+    item: DraftInvoiceItem,
+    currentUnitToman: Long,
+    activeRateToman: Long,
+    template: InvoiceTemplate,
+    onDismiss: () -> Unit,
+    onSave: (Double, Long?) -> Unit
+) {
+    val p = AppTheme.palette
+    val useFa = template.usePersianDigits
+    val safeRate = activeRateToman.coerceAtLeast(1L)
+    var useUsdMode by remember(item.localId) {
+        mutableStateOf(item.customTomanUnitPrice == null && item.usdUnitPrice > 0.0)
+    }
+    var priceText by remember(item.localId, useUsdMode) {
+        val initial = if (useUsdMode) {
+            val usd = if (item.usdUnitPrice > 0.0) item.usdUnitPrice else (currentUnitToman.toDouble() / safeRate.toDouble())
+            Formatters.formatUsdForInput(usd)
+        } else {
+            currentUnitToman.toString()
+        }
+        mutableStateOf(initial)
+    }
+
+    val numericValue = priceText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val previewUsd = if (useUsdMode) numericValue else (numericValue / safeRate.toDouble())
+    val previewToman = if (useUsdMode) {
+        Formatters.convertUsdToToman(numericValue, safeRate, template.roundingMode)
+    } else {
+        numericValue.toLong().coerceAtLeast(0L)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surfaceSolid,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("ویرایش موقت قیمت", color = p.textPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "این تغییر فقط در فاکتور جاری اعمال می‌شود و قیمت اصلی آیتم در کاتالوگ تغییر نمی‌کند.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.textTertiary
+                )
+                SegmentedPillSelector(
+                    options = listOf(false, true),
+                    selected = useUsdMode,
+                    onSelect = { wantUsd ->
+                        if (wantUsd != useUsdMode) {
+                            useUsdMode = wantUsd
+                        }
+                    },
+                    labelProvider = { if (it) "دلار ($)" else "تومان" },
+                    testTagPrefix = "temp_price_currency"
+                )
+                FactorOutlinedTextField(
+                    value = priceText,
+                    onValueChange = { v ->
+                        priceText = Formatters.sanitizeNumberInput(v, allowDecimal = useUsdMode)
+                    },
+                    label = { Text(if (useUsdMode) "قیمت واحد (دلار)" else "قیمت واحد (تومان)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (useUsdMode) KeyboardType.Decimal else KeyboardType.Number
+                    ),
+                    shape = RoundedCornerShape(p.wellRadius),
+                    colors = oledTextFieldColors(),
+                    forceLtr = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("temp_price_input")
+                )
+                if (numericValue > 0.0) {
+                    Text(
+                        text = if (useUsdMode) {
+                            "معادل تومانی: ${Formatters.formatToman(previewToman, useFa, withUnit = true)}"
+                        } else {
+                            "معادل دلاری: ${Formatters.formatUsd(previewUsd, useFa)}"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = p.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (numericValue > 0.0) {
+                        if (useUsdMode) {
+                            onSave(previewUsd, null)
+                        } else {
+                            onSave(previewUsd, previewToman)
+                        }
+                    }
+                },
+                enabled = numericValue > 0.0,
+                modifier = Modifier.testTag("temp_price_save_button")
+            ) {
+                Text("اعمال", color = p.primary, fontWeight = FontWeight.ExtraBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف", color = p.textSecondary)
+            }
+        }
+    )
+}
+
+@Composable
 private fun DraftItemRow(
     draftItem: DraftInvoiceItem,
     unitToman: Long,
@@ -932,6 +1073,7 @@ private fun DraftItemRow(
     modifier: Modifier = Modifier,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
+    onEditPrice: () -> Unit,
     onRemove: () -> Unit
 ) {
     val p = AppTheme.palette
@@ -969,13 +1111,26 @@ private fun DraftItemRow(
                     )
                 }
             }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "حذف آیتم",
-                    tint = p.danger,
-                    modifier = Modifier.size(18.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onEditPrice,
+                    modifier = Modifier.testTag("edit_draft_item_price_${draftItem.localId}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "ویرایش موقت قیمت",
+                        tint = p.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "حذف آیتم",
+                        tint = p.danger,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(8.dp))

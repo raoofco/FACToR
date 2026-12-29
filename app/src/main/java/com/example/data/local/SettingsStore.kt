@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppAccentPreset
+import com.example.data.model.AppFontFamily
+import com.example.data.model.AppFontSizePreset
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
@@ -72,6 +74,9 @@ class SettingsStore(private val context: Context) {
         val TRIANGULAR_BOTTOM_BAR = booleanPreferencesKey("pref_triangular_bottom_bar")
         val LIQUID_GLASS_MAGNIFIER = booleanPreferencesKey("pref_liquid_glass_magnifier")
         val SPLASH_SCREEN_ENABLED = booleanPreferencesKey("pref_splash_screen_enabled")
+        val APP_FONT_FAMILY = stringPreferencesKey("pref_app_font_family")
+        val APP_FONT_SIZE = stringPreferencesKey("pref_app_font_size")
+        val APP_FONT_BOLD = booleanPreferencesKey("pref_app_font_bold")
         val CUSTOM_CATEGORIES = stringPreferencesKey("pref_custom_categories_joined")
         val PUBLIC_CLEAN_V1 = booleanPreferencesKey("pref_public_clean_v1")
 
@@ -179,6 +184,15 @@ class SettingsStore(private val context: Context) {
     }
     val splashScreenEnabledFlow: Flow<Boolean> = context.dataStore.data.map { p ->
         p[Keys.SPLASH_SCREEN_ENABLED] ?: true
+    }
+    val appFontFamilyFlow: Flow<AppFontFamily> = context.dataStore.data.map { p ->
+        AppFontFamily.fromName(p[Keys.APP_FONT_FAMILY])
+    }
+    val appFontSizePresetFlow: Flow<AppFontSizePreset> = context.dataStore.data.map { p ->
+        AppFontSizePreset.fromName(p[Keys.APP_FONT_SIZE])
+    }
+    val appFontBoldFlow: Flow<Boolean> = context.dataStore.data.map { p ->
+        p[Keys.APP_FONT_BOLD] ?: false
     }
     val customCategoriesFlow: Flow<List<String>> = context.dataStore.data.map { p ->
         p[Keys.CUSTOM_CATEGORIES]
@@ -312,6 +326,24 @@ class SettingsStore(private val context: Context) {
     suspend fun setSplashScreenEnabled(enabled: Boolean) {
         context.dataStore.edit { p ->
             p[Keys.SPLASH_SCREEN_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveAppFontFamily(family: AppFontFamily) {
+        context.dataStore.edit { p ->
+            p[Keys.APP_FONT_FAMILY] = family.name
+        }
+    }
+
+    suspend fun saveAppFontSizePreset(preset: AppFontSizePreset) {
+        context.dataStore.edit { p ->
+            p[Keys.APP_FONT_SIZE] = preset.name
+        }
+    }
+
+    suspend fun saveAppFontBold(enabled: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.APP_FONT_BOLD] = enabled
         }
     }
 

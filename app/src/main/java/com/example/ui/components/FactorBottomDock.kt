@@ -41,6 +41,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -192,6 +194,7 @@ fun FactorBottomDock(
 
     val activeLinearIdx = destinations.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
     val linearPos = remember { Animatable(activeLinearIdx.toFloat()) }
+    val scrubLivePos = remember { mutableFloatStateOf(activeLinearIdx.toFloat()) }
     var linearJob by remember { mutableStateOf<Job?>(null) }
     var isScrubbingDock by remember { mutableStateOf(false) }
 
@@ -321,42 +324,52 @@ fun FactorBottomDock(
                                 return logical * maxIdx
                             }
 
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                    ?: event.changes.firstOrNull()
-                                    ?: break
-                                if (!change.pressed) {
-                                    if (scrubbing) change.consume()
-                                    break
-                                }
-                                if (!scrubbing) {
-                                    if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
-                                        scrubbing = true
-                                        isScrubbingDock = true
-                                        linearJob?.cancel()
-                                        onScrubStart()
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                        ?: break
+                                    if (!change.pressed) {
+                                        if (scrubbing) change.consume()
+                                        break
+                                    }
+                                    if (!scrubbing) {
+                                        if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                            scrubbing = true
+                                            linearJob?.cancel()
+                                            val startPos = xToPos(change.position.x)
+                                            lastPos = startPos
+                                            scrubLivePos.floatValue = startPos
+                                            isScrubbingDock = true
+                                            onScrubStart()
+                                            onScrubFraction(startPos)
+                                        }
+                                    }
+                                    if (scrubbing) {
+                                        change.consume()
+                                        val pos = xToPos(change.position.x)
+                                        lastPos = pos
+                                        scrubLivePos.floatValue = pos
+                                        onScrubFraction(pos)
+                                        val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                        if (rounded != lastRounded) {
+                                            lastRounded = rounded
+                                            triggerIconSpin(rounded)
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
                                 }
+                            } finally {
                                 if (scrubbing) {
-                                    change.consume()
-                                    val pos = xToPos(change.position.x)
-                                    lastPos = pos
-                                    scope.launch { linearPos.snapTo(pos) }
-                                    onScrubFraction(pos)
-                                    val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
-                                    if (rounded != lastRounded) {
-                                        lastRounded = rounded
-                                        triggerIconSpin(rounded)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                    scope.launch {
+                                        linearPos.snapTo(lastPos)
+                                        isScrubbingDock = false
+                                        launchLinearJump(target)
                                     }
+                                    onScrubEnd(target)
                                 }
-                            }
-                            if (scrubbing) {
-                                val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
-                                isScrubbingDock = false
-                                launchLinearJump(target)
-                                onScrubEnd(target)
                             }
                         }
                     }
@@ -380,7 +393,8 @@ fun FactorBottomDock(
                     modifier = Modifier
                         .height(pillHeight)
                         .offset {
-                            val u = tabU(linearPos.value)
+                            val currentPos = if (isScrubbingDock) scrubLivePos.floatValue else linearPos.value
+                            val u = tabU(currentPos)
                             val cx = smileCurveX(u, widthPx)
                             val cy = smileCurveY(u, heightPx)
                             val visualOffsetX = (cx - pillWPx * 0.5f).roundToInt()
@@ -398,8 +412,9 @@ fun FactorBottomDock(
                         usePersianDigits = usePersianDigits,
                         useMagnifier = useMagnifier,
                         proximity = {
-                            val dist = abs(linearPos.value - idx.toFloat())
-                            (1f - dist * 1.15f).coerceIn(0f, 1f)
+                            val currentPos = if (isScrubbingDock) scrubLivePos.floatValue else linearPos.value
+                            val dist = abs(currentPos - idx.toFloat())
+                            (1f - dist).coerceIn(0f, 1f)
                         },
                         spinAnim = spinProgress[idx],
                         hopPx = hopPx,
@@ -493,42 +508,52 @@ fun FactorBottomDock(
                             return frac * maxIdx
                         }
 
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                                ?: event.changes.firstOrNull()
-                                ?: break
-                            if (!change.pressed) {
-                                if (scrubbing) change.consume()
-                                break
-                            }
-                            if (!scrubbing) {
-                                if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
-                                    scrubbing = true
-                                    isScrubbingDock = true
-                                    linearJob?.cancel()
-                                    onScrubStart()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) {
+                                    if (scrubbing) change.consume()
+                                    break
+                                }
+                                if (!scrubbing) {
+                                    if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                        scrubbing = true
+                                        linearJob?.cancel()
+                                        val startPos = xToPos(change.position.x)
+                                        lastPos = startPos
+                                        scrubLivePos.floatValue = startPos
+                                        isScrubbingDock = true
+                                        onScrubStart()
+                                        onScrubFraction(startPos)
+                                    }
+                                }
+                                if (scrubbing) {
+                                    change.consume()
+                                    val pos = xToPos(change.position.x)
+                                    lastPos = pos
+                                    scrubLivePos.floatValue = pos
+                                    onScrubFraction(pos)
+                                    val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                    if (rounded != lastRounded) {
+                                        lastRounded = rounded
+                                        triggerIconSpin(rounded)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                             }
+                        } finally {
                             if (scrubbing) {
-                                change.consume()
-                                val pos = xToPos(change.position.x)
-                                lastPos = pos
-                                scope.launch { linearPos.snapTo(pos) }
-                                onScrubFraction(pos)
-                                val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
-                                if (rounded != lastRounded) {
-                                    lastRounded = rounded
-                                    triggerIconSpin(rounded)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                scope.launch {
+                                    linearPos.snapTo(lastPos)
+                                    isScrubbingDock = false
+                                    launchLinearJump(target)
                                 }
+                                onScrubEnd(target)
                             }
-                        }
-                        if (scrubbing) {
-                            val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
-                            isScrubbingDock = false
-                            launchLinearJump(target)
-                            onScrubEnd(target)
                         }
                     }
                 }
@@ -550,8 +575,9 @@ fun FactorBottomDock(
                         val pillWPx = with(density) { pillWidth.toPx() }
                         val pillHPx = with(density) { pillHeight.toPx() }
                         val innerHPx = with(density) { innerHeight.toPx() }
+                        val currentPos = if (isScrubbingDock) scrubLivePos.floatValue else linearPos.value
                         IntOffset(
-                            x = (linearPos.value * slotPx + (slotPx - pillWPx) / 2f).roundToInt(),
+                            x = (currentPos * slotPx + (slotPx - pillWPx) / 2f).roundToInt(),
                             y = ((innerHPx - pillHPx) / 2f).roundToInt()
                         )
                     }
@@ -567,8 +593,9 @@ fun FactorBottomDock(
                         usePersianDigits = usePersianDigits,
                         useMagnifier = useMagnifier,
                         proximity = {
-                            val dist = abs(linearPos.value - idx.toFloat())
-                            (1f - dist * 1.15f).coerceIn(0f, 1f)
+                            val currentPos = if (isScrubbingDock) scrubLivePos.floatValue else linearPos.value
+                            val dist = abs(currentPos - idx.toFloat())
+                            (1f - dist).coerceIn(0f, 1f)
                         },
                         spinAnim = spinProgress[idx],
                         hopPx = hopPx,
@@ -657,6 +684,7 @@ private fun TriangularBottomDock(
     val directAnchor = remember {
         Animatable(anchorFraction(activeIdx), Offset.VectorConverter)
     }
+    var scrubLiveAnchor by remember { mutableStateOf(anchorFraction(activeIdx)) }
     var directJob by remember { mutableStateOf<Job?>(null) }
 
     fun launchDirectJump(targetIdx: Int) {
@@ -838,42 +866,53 @@ private fun TriangularBottomDock(
                         }
 
                         var lastPos = activeIdx.toFloat()
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                                ?: event.changes.firstOrNull()
-                                ?: break
-                            if (!change.pressed) {
-                                if (scrubbing) change.consume()
-                                break
-                            }
-                            if (!scrubbing) {
-                                if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
-                                    scrubbing = true
-                                    isScrubbingTri = true
-                                    directJob?.cancel()
-                                    onScrubStart()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) {
+                                    if (scrubbing) change.consume()
+                                    break
+                                }
+                                if (!scrubbing) {
+                                    if (hypot(change.position.x - start.x, change.position.y - start.y) >= scrubSlopPx) {
+                                        scrubbing = true
+                                        directJob?.cancel()
+                                        val (startPt, startPos) = touchToAnchorAndPos(change.position)
+                                        scrubLiveAnchor = startPt
+                                        lastPos = startPos
+                                        isScrubbingTri = true
+                                        onScrubStart()
+                                        onScrubFraction(startPos)
+                                    }
+                                }
+                                if (scrubbing) {
+                                    change.consume()
+                                    val (anchorPt, pos) = touchToAnchorAndPos(change.position)
+                                    lastPos = pos
+                                    scrubLiveAnchor = anchorPt
+                                    onScrubFraction(pos)
+                                    val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                    if (rounded != lastNearest) {
+                                        lastNearest = rounded
+                                        onTriggerIconSpin(rounded)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                             }
+                        } finally {
                             if (scrubbing) {
-                                change.consume()
-                                val (anchorPt, pos) = touchToAnchorAndPos(change.position)
-                                lastPos = pos
-                                scope.launch { directAnchor.snapTo(anchorPt) }
-                                onScrubFraction(pos)
-                                val rounded = pos.roundToInt().coerceIn(0, destinations.lastIndex)
-                                if (rounded != lastNearest) {
-                                    lastNearest = rounded
-                                    onTriggerIconSpin(rounded)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
+                                val releaseAnchor = scrubLiveAnchor
+                                scope.launch {
+                                    directAnchor.snapTo(releaseAnchor)
+                                    isScrubbingTri = false
+                                    launchDirectJump(target)
                                 }
+                                onScrubEnd(target)
                             }
-                        }
-                        if (scrubbing) {
-                            val target = lastPos.roundToInt().coerceIn(0, destinations.lastIndex)
-                            isScrubbingTri = false
-                            launchDirectJump(target)
-                            onScrubEnd(target)
                         }
                     }
                 }
@@ -904,7 +943,7 @@ private fun TriangularBottomDock(
                 modifier = Modifier
                     .height(pillH)
                     .offset {
-                        val a = directAnchor.value
+                        val a = if (isScrubbingTri) scrubLiveAnchor else directAnchor.value
                         IntOffset(
                             x = visualCenterToOffsetX(a.x * wPx, pillWPx),
                             y = (a.y * hPx - pillHPx / 2f).roundToInt()
@@ -921,7 +960,8 @@ private fun TriangularBottomDock(
                     usePersianDigits = usePersianDigits,
                     useMagnifier = useMagnifier,
                     proximity = {
-                        val d = hypot(directAnchor.value.x - anchor.x, directAnchor.value.y - anchor.y)
+                        val a = if (isScrubbingTri) scrubLiveAnchor else directAnchor.value
+                        val d = hypot(a.x - anchor.x, a.y - anchor.y)
                         (1f - d * 3.8f).coerceIn(0f, 1f)
                     },
                     spinAnim = spinProgress[idx],
@@ -1046,11 +1086,16 @@ private fun DockTabButton(
         label = "dock_tint"
     )
 
+    val proxRaw = proximity().coerceIn(0f, 1f)
+    val smoothProx = proxRaw * proxRaw * (3f - 2f * proxRaw)
+    val liveTint = lerp(p.textSecondary, p.primary, smoothProx)
+    val isVisuallyActive = smoothProx >= 0.5f
+
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .graphicsLayer {
-                val magnify = if (useMagnifier) 1f + 0.08f * proximity() else 1f
+                val magnify = if (useMagnifier) 1f + 0.08f * smoothProx else 1f
                 val s = pressScale * magnify
                 scaleX = s
                 scaleY = s
@@ -1069,7 +1114,7 @@ private fun DockTabButton(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             val iconModifier = Modifier
-                .size(if (compactBadge) 20.dp else 21.dp)
+                .size(if (compactBadge) 21.dp else 22.dp)
                 .graphicsLayer {
                     val t = spinAnim.value
                     if (t > 0f && t < 1f) {
@@ -1085,6 +1130,27 @@ private fun DockTabButton(
                         translationY = 0f
                     }
                 }
+
+            val iconContent: @Composable () -> Unit = {
+                Box(modifier = iconModifier, contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = dest.unselectedIcon,
+                        contentDescription = if (!isVisuallyActive) dest.label else null,
+                        tint = liveTint,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = (1f - smoothProx).coerceIn(0f, 1f) }
+                    )
+                    Icon(
+                        imageVector = dest.selectedIcon,
+                        contentDescription = if (isVisuallyActive) dest.label else null,
+                        tint = liveTint,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = smoothProx.coerceIn(0f, 1f) }
+                    )
+                }
+            }
 
             if (dest.tab == AppTab.INVOICES && cartCount > 0) {
                 BadgedBox(
@@ -1102,26 +1168,19 @@ private fun DockTabButton(
                         }
                     }
                 ) {
-                    Icon(
-                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = dest.label,
-                        tint = tint,
-                        modifier = iconModifier
-                    )
+                    iconContent()
                 }
             } else {
-                Icon(
-                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                    contentDescription = dest.label,
-                    tint = tint,
-                    modifier = iconModifier
-                )
+                iconContent()
             }
             Text(
                 text = dest.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = tint,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = if (compactBadge) 11.5.sp else 12.sp,
+                    lineHeight = 14.sp
+                ),
+                color = liveTint,
+                fontWeight = if (isVisuallyActive) FontWeight.ExtraBold else FontWeight.SemiBold,
                 maxLines = 1
             )
         }

@@ -4,7 +4,7 @@
 
 ### دلار تکون خورد؟ فاکتورت عقب نمی‌مونه.
 
-![Version](https://img.shields.io/badge/version-0.1.1-F0B90B?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.2-FF0033?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![RTL](https://img.shields.io/badge/RTL-First-111111?style=for-the-badge)
@@ -15,158 +15,69 @@
 
 <div dir="rtl">
 
-**FACToR** قیمت دلاری رو با نرخ روز به تومان تبدیل می‌کنه و تو چند ثانیه یه فاکتور PDF یا تصویر با برند خودت تحویلت می‌ده. ساخته‌شده برای فروشنده‌ها، فریلنسرها و کسب‌وکارهایی که وقت ماشین‌حساب‌بازی ندارن.
+**FACToR** قیمت‌های دلاری را با نرخ روز به تومان تبدیل می‌کند و در چند ثانیه یک فاکتور **PDF** یا **تصویر** حرفه‌ای با برند و مشخصات فروشگاه شما می‌سازد. طراحی‌شده برای فروشندگان، فریلنسرها و کسب‌وکارهایی که سرعت، سادگی و زیبایی فاکتور برایشان مهم است.
 
 ---
 
-## ⚡ چرا FACToR؟
+## ⚡ امکانات کلیدی
 
-- **💵 دلار زنده:** نرخ مستقیم از TGJU میاد. آفلاینی یا نرخ خودت رو داری؟ دستی بزن.
-- **🔁 تبدیل دوطرفه:** دلار بنویس تومان بگیر، تومان بنویس دلار بگیر. آنی.
-- **🔓 بدون لاگین اجباری:** نصب کن و فاکتور بزن. اکانت فقط برای بکاپ ابریه.
-- **🔐 فقط دو مجوز:** اینترنت و دوربین (برای اسکنر).
-- **🇮🇷 فارسی از ریشه:** راست‌به‌چپ واقعی، اعداد فارسی و فونت وزیرمتن.
+- **💵 نرخ زنده دلار:** دریافت خودکار نرخ روز و امکان ثبت دستی نرخ دلخواه در حالت آفلاین.
+- **🔁 تبدیل دوطرفه لحظه‌ای:** دلار وارد کنید تا تومان بگیرید یا برعکس، با قابلیت کنترل رُند کردن در کل برنامه.
+- **🔓 آماده استفاده بدون ثبت‌نام:** نصب کنید و بلافاصله فاکتور صادر کنید.
+- **🔐 حداقل دسترسی:** فقط اینترنت (برای نرخ روز و بررسی آپدیت) و دوربین (برای اسکنر بارکد/QR).
+- **🇮🇷 کاملاً فارسی و راست‌به‌چپ:** پشتیبانی از اعداد فارسی/انگلیسی، فیلدهای عددی و انگلیسی استاندارد LTR و تاریخ شمسی.
 
-## 🧾 فاکتوری که آبروداره
+## 🧾 صدور و شخصی‌سازی فاکتور
 
-- خروجی **PDF و تصویر** در سایز **A4** و **A5**
-- **پیش‌نمایش زنده** موقع شخصی‌سازی قالب
-- لوگو، رنگ دلخواه، ۳ سبک سربرگ (مدرن، کلاسیک، مینیمال) و بافت کاغذ از کتان تا وینتیج
-- نسخه‌ی **چاپی سفید** یا **دیجیتال مشکی**
-- تخفیف، مالیات، شماره‌گذاری خودکار، کادر امضا و رُند کردن مبلغ
+- خروجی **PDF و تصویر** در ابعاد **A4** و **A5**
+- **پیش‌نمایش زنده** حین تغییر قالب و تنظیمات
+- **۳ سبک سربرگ** (مدرن، کلاسیک، مینیمال)، لوگو، رنگ تأکیدی دلخواه و بافت کاغذ
+- نسخه **چاپی (سفید)** با سربرگ جدول کم‌مصرف جوهر و نسخه **دیجیتال (مشکی)**
+- **ویرایش موقت قیمت** هر آیتم فقط درون فاکتور جاری (دلار یا تومان با تبدیل خودکار)
+- تخفیف بدون ضرر و درصدی، مالیات، شماره‌گذاری خودکار، یادداشت و کادر امضا
+- **تاریخ فاکتور** به صورت امروز یا تاریخ شمسی دلخواه
 
-## 📦 مدیریت آیتم بدون اعصاب‌خردی
+## 📦 مدیریت آیتم‌ها
 
-- دسته‌بندی سفارشی، جستجو، ستاره‌دار کردن و کپی سریع
-- اسکنر **بارکد و QR**
-- پیشنهاد هوشمند دسته‌بندی و قیمت با **AI** (آنلاین)
+- دسته‌بندی سفارشی، جستجوی سریع، ستاره‌دار کردن و کپی کردن آیتم‌ها
+- اسکنر **بارکد و QR** برای ثبت و جستجوی سریع
+- آرشیو کامل فاکتورهای صادرشده با امکان کپی به فاکتور جدید
 
-## 🎨 ظاهرش هم خفنه
+## 🎨 ظاهر، تم و تایپوگرافی
 
-- **۵ تم:** Binance، Liquid Glass، Flutter، Rust و React
-- نوار پایین **خطی یا مثلثی** با ذره‌بین شیشه‌ای Liquid Glass
-- اسپلش با چرخش ۱٬۰۰۰ تومان به ۱ دلار 😏
-- انیمیشن‌های روی GPU و بهینه برای اسکرول روان
+- **۵ تم مدرن:** React (پیش‌فرض با اکسنت قرمز)، Binance، Liquid Glass، Flutter و Rust
+- **انتخابگر شعاعی رنگ و فونت** با کشیدن انگشت از مرکز
+- **۶ فونت فارسی خوانا و محبوب:** وزیرمتن (پیش‌فرض)، IBM Plex، Readex Pro، Noto Sans Arabic، Noto Naskh Arabic و Rubik
+- تنظیم **ضخامت Bold** و **۵ اندازه فونت** برای کل رابط کاربری (خیلی ریز تا خیلی درشت)
+- **۳ سبک نوار پایین:** لبخند (پیش‌فرض)، خطی و مثلثی با جابه‌جایی کشویی مگنتی و ذره‌بین شیشه‌ای
 
-## ☁️ دیتات گم نمی‌شه
+## ☁️ پشتیبان‌گیری و به‌روزرسانی
 
-- بکاپ **محلی**، **Google / Firestore** یا سرور **WebDAV** خودت
-- خبر آپدیت جدید و دانلود APK از داخل خود برنامه
+- خروجی و بازیابی **فایل پشتیبان محلی** و پشتیبانی از **WebDAV**
+- بررسی آپدیت جدید و **دانلود مستقیم APK** از داخل برنامه
 
 ---
 
-## 🛠️ برای توسعه‌دهنده‌ها
+## 🛠️ فناوری‌ها
 
 </div>
-
-<details>
-<summary><b>🧱 Tech Stack & Architecture</b></summary>
-<br/>
 
 <div dir="ltr">
 
 - **Language:** Kotlin
-- **UI Framework:** Jetpack Compose + Material Design 3
-- **Architecture:** MVVM with `ViewModel`, `StateFlow`, and `collectAsStateWithLifecycle`
-- **Local Storage:** Room Database + Jetpack DataStore
-- **Cloud & Auth:** Firebase Firestore, Google Sign-In via Jetpack Credential Manager, Firebase AI Logic
-- **Networking & Updates:** GitHub Releases API (direct `.apk` asset detection), TGJU live USD rate, WebDAV backup
-- **PDF & Image Export:** Native Android rendering for uniform A4 / A5 output
-- **Target Package:** `com.hexxow.factor` (`versionName = "0.1.1"`, `versionCode = 2`)
+- **UI:** Jetpack Compose + Material Design 3
+- **Architecture:** MVVM (`ViewModel`, `StateFlow`, `collectAsStateWithLifecycle`)
+- **Storage:** Room Database + Jetpack DataStore
+- **Export:** Native Android A4 / A5 PDF & Image rendering
 
 </div>
-
-</details>
-
-<details>
-<summary><b>🔑 ساخت، امضا و انتشار نسخه Release</b></summary>
-<br/>
-
-<div dir="rtl">
-
-برای اینکه آپدیت‌های بعدی برنامه بدون نیاز به حذف نسخه قبلی نصب شوند و هشدار امنیتی/ویروس‌یاب کمتری ایجاد شود، همیشه تمام نسخه‌های Release را با **یک کلید امضای ثابت (Keystore)** امضا کنید و هرگز فایل کلید را داخل مخزن GitHub قرار ندهید (پسوندهای `*.jks` و `*.keystore` در `.gitignore` مسدود شده‌اند).
-
-</div>
-
-<div dir="ltr">
-
-### 1. Generate your personal upload keystore (one-time)
-
-```bash
-keytool -genkey -v \
-  -keystore my-upload-key.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias upload
-```
-
-### 2. Print the SHA-1 / SHA-256 fingerprint for Firebase Google Sign-In
-
-```bash
-keytool -list -v \
-  -keystore my-upload-key.jks \
-  -alias upload
-```
-
-</div>
-
-<div dir="rtl">
-
-سپس اثر انگشت **SHA-1** و **SHA-256** خروجی گرفته‌شده را در کنسول **Firebase** برای اپلیکیشن `com.hexxow.factor` ثبت کنید تا ورود با Google Sign-In در نسخه Release بدون خطا کار کند.
-
-</div>
-
-<div dir="ltr">
-
-### 3. Build a signed Release APK
-
-1. Open the project in **Android Studio**.
-2. Go to **Build → Generate Signed Bundle / APK → APK**.
-3. Select `my-upload-key.jks`, enter your passwords and alias, and choose **release**.
-4. Ensure `versionCode` is incremented on every release (currently `versionCode = 2`, `versionName = "0.1.1"`).
-
-### 4. Publish on GitHub Releases for in-app updates
-
-1. Push the latest commit to `https://github.com/raoofco/FACToR`.
-2. Open **Releases → Draft a new release**.
-3. Set the tag to `v0.1.1` (matching `versionName`).
-4. Attach the signed `.apk` file under **Assets** (the in-app updater automatically detects the first `.apk` asset for one-tap download).
-5. Publish the release.
-
-</div>
-
-<div dir="rtl">
-
-پس از انتشار تگ `v0.1.1` همراه با فایل APK امضاشده در GitHub Releases، تمام کاربران نسخه‌های قبلی (از جمله `0.1 beta`) با بررسی آپدیت درون برنامه، گزینه **«دانلود مستقیم APK»** را دریافت خواهند کرد.
-
-> **نکته مهم:** اگر نسخه قبلی با کلید Debug نصب شده باشد و نسخه جدید با کلید شخصی Release امضا شود، سیستم‌عامل اندروید برای حفظ امنیت تنها یک بار اجازه نصب روی نسخه قبلی را نمی‌دهد و لازم است نسخه Debug قبلی یک‌بار حذف شود. از آن پس، تمام آپدیت‌های بعدی که با همان کلید ثابت امضا شوند، کاملاً روان و بدون حذف اطلاعات نصب می‌شوند.
-
-</div>
-
-</details>
-
-<details>
-<summary><b>📝 تغییرات نسخه 0.1.1</b></summary>
-<br/>
-
-<div dir="rtl">
-
-- روان‌سازی کامل جابه‌جایی کشویی بین تب‌ها در **هر دو حالت خطی و مثلثی** هنگام لمس مستقیم و پیش‌بارگذاری صفحات مجاور برای حذف پرش و لگ.
-- رفع استاتر و افت فریم پیش‌نمایش شناور فاکتور در بخش تنظیمات با انتقال انیمیشن به لایه GPU و حذف بازرسم غیرضروری.
-- بهینه‌سازی و Memoize کردن براش‌ها و شکل‌های تکراری در نوار پایین صفحه و سطوح برجسته.
-- ارتقای بررسی آپدیت درون‌برنامه‌ای برای تشخیص خودکار لینک دانلود مستقیم فایل `.apk` از GitHub Releases.
-- به‌روزرسانی اطلاعات سازنده در بخش تنظیمات به «سازنده و توسعه‌دهنده» و نمایش «2027» کنار نسخه `0.1.1`.
-- بازنویسی و حرفه‌ای‌سازی مستندات `README.md` با جهت‌بندی استاندارد فارسی/انگلیسی.
-
-</div>
-
-</details>
 
 ---
 
 <div align="center">
 
-ساخته‌شده با ☕ توسط **رئوف نصرتی** ([raoofco](https://github.com/raoofco)) · 2027
+ساخته‌شده توسط **استودیو Hexxow Group** · **رئوف نصرتی** ([raoofco](https://github.com/raoofco))
 
-⭐ اگه به کارت اومد، یه استار بده
+⭐ اگر این برنامه برایتان مفید بود، یک ستاره به پروژه بدهید
 
 </div>

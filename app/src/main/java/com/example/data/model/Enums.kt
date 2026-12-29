@@ -93,6 +93,33 @@ enum class AppAccentPreset(
     }
 }
 
+enum class AppFontFamily(val label: String) {
+    VAZIRMATN("وزیر"),
+    IBM_PLEX("IBM Plex"),
+    READEX_PRO("Readex Pro"),
+    NOTO_SANS("Noto Sans"),
+    NOTO_NASKH("Noto Naskh"),
+    RUBIK("Rubik");
+
+    companion object {
+        fun fromName(name: String?): AppFontFamily =
+            entries.firstOrNull { it.name == name } ?: VAZIRMATN
+    }
+}
+
+enum class AppFontSizePreset(val label: String, val factor: Float) {
+    EXTRA_SMALL("خیلی ریز", 0.85f),
+    SMALL("ریز", 0.92f),
+    NORMAL("نرمال", 1.0f),
+    LARGE("درشت", 1.10f),
+    EXTRA_LARGE("خیلی درشت", 1.20f);
+
+    companion object {
+        fun fromName(name: String?): AppFontSizePreset =
+            entries.firstOrNull { it.name == name } ?: NORMAL
+    }
+}
+
 data class InvoiceAccentOption(
     val name: String,
     val hex: Long,

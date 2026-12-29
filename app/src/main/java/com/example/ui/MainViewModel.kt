@@ -218,6 +218,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val splashScreenEnabled: StateFlow<Boolean> = settingsStore.splashScreenEnabledFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val appFontFamily: StateFlow<com.example.data.model.AppFontFamily> = settingsStore.appFontFamilyFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.model.AppFontFamily.VAZIRMATN)
+
+    private val _livePreviewFont = MutableStateFlow<com.example.data.model.AppFontFamily?>(null)
+    val livePreviewFont: StateFlow<com.example.data.model.AppFontFamily?> = _livePreviewFont.asStateFlow()
+
+    val appFontSizePreset: StateFlow<com.example.data.model.AppFontSizePreset> = settingsStore.appFontSizePresetFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.example.data.model.AppFontSizePreset.NORMAL)
+
+    val appFontBold: StateFlow<Boolean> = settingsStore.appFontBoldFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _startupSplashAllowed = MutableStateFlow(true)
     val startupSplashAllowed: StateFlow<Boolean> = _startupSplashAllowed.asStateFlow()
 
@@ -339,6 +351,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSplashScreenEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setSplashScreenEnabled(enabled)
+        }
+    }
+
+    fun setLivePreviewFont(font: com.example.data.model.AppFontFamily?) {
+        _livePreviewFont.value = font
+    }
+
+    fun commitAppFontFamily(font: com.example.data.model.AppFontFamily) {
+        _livePreviewFont.value = null
+        viewModelScope.launch {
+            settingsStore.saveAppFontFamily(font)
+        }
+    }
+
+    fun setAppFontSizePreset(preset: com.example.data.model.AppFontSizePreset) {
+        viewModelScope.launch {
+            settingsStore.saveAppFontSizePreset(preset)
+        }
+    }
+
+    fun setAppFontBold(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.saveAppFontBold(enabled)
         }
     }
 

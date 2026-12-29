@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppAccentPreset
+import com.example.data.model.AppFontFamily
+import com.example.data.model.AppFontSizePreset
 import com.example.data.model.AppThemeMode
 
 val LocalAppPalette = staticCompositionLocalOf<AppThemePalette> {
@@ -27,10 +29,20 @@ object AppTheme {
 fun FactorTheme(
     themeMode: AppThemeMode = AppThemeMode.REACT,
     accentPreset: AppAccentPreset? = AppAccentPreset.YOUTUBE_RED,
+    appFontFamily: AppFontFamily = AppFontFamily.VAZIRMATN,
+    appFontSizePreset: AppFontSizePreset = AppFontSizePreset.NORMAL,
+    appFontBold: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val palette = remember(themeMode, accentPreset) {
         applyAccentOverride(paletteForMode(themeMode), accentPreset)
+    }
+    val typography = remember(appFontFamily, appFontSizePreset, appFontBold) {
+        buildAppTypography(
+            fontPreset = appFontFamily,
+            sizePreset = appFontSizePreset,
+            boldEnabled = appFontBold
+        )
     }
     val colorScheme = darkColorScheme(
         primary = palette.primary,
@@ -75,7 +87,7 @@ fun FactorTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AppTypography,
+            typography = typography,
             shapes = shapes,
             content = content
         )

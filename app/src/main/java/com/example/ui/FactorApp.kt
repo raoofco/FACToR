@@ -170,6 +170,11 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val startupSplashAllowed by viewModel.startupSplashAllowed.collectAsStateWithLifecycle()
     val savedAccentPreset by viewModel.appAccentPreset.collectAsStateWithLifecycle()
     val livePreviewAccent by viewModel.livePreviewAccent.collectAsStateWithLifecycle()
+    val savedAppFont by viewModel.appFontFamily.collectAsStateWithLifecycle()
+    val livePreviewFont by viewModel.livePreviewFont.collectAsStateWithLifecycle()
+    val appFontSizePreset by viewModel.appFontSizePreset.collectAsStateWithLifecycle()
+    val appFontBold by viewModel.appFontBold.collectAsStateWithLifecycle()
+    val effectiveAppFont = livePreviewFont ?: savedAppFont
     val effectiveAccentColor = androidx.compose.ui.graphics.Color(
         (livePreviewAccent ?: savedAccentPreset ?: com.example.ui.theme.defaultAccentForMode(appThemeMode)).primaryHex
     )
@@ -179,6 +184,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
     val customCategories by viewModel.customCategories.collectAsStateWithLifecycle()
     val addServiceDraft by viewModel.addServiceDraft.collectAsStateWithLifecycle()
     val radialPopupState = remember { com.example.ui.components.RadialAccentPopupState() }
+    val radialFontPopupState = remember { com.example.ui.components.RadialFontPopupState() }
     var isDockScrubbing by remember { mutableStateOf(false) }
     val scrubTargetPos = remember { mutableFloatStateOf(0f) }
     var splashDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -270,10 +276,42 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         if (isDockScrubbing) {
             pagerScrollJob?.cancel()
             snapshotFlow { scrubTargetPos.floatValue }.collect { rawPos ->
+                if (!isDockScrubbing) return@collect
                 val clamped = rawPos.coerceIn(0f, (tabs.size - 1).toFloat())
                 val page = clamped.roundToInt().coerceIn(0, tabs.lastIndex)
                 val offsetFrac = (clamped - page).coerceIn(-0.499f, 0.499f)
                 pagerState.scrollToPage(page = page, pageOffsetFraction = offsetFrac)
+            }
+        }
+    }
+
+    // Magnetic release helper: always snaps cleanly to the nearest tab even if dropped mid-way
+    val magneticSnapToTab: (Int) -> Unit = remember(viewModel, haptic, scope, pagerState) {
+        { rawTargetIdx ->
+            val targetIdx = rawTargetIdx.coerceIn(0, tabs.lastIndex)
+            val tab = tabs[targetIdx]
+            isDockScrubbing = false
+            if (tab != currentTabState) {
+                viewModel.selectTab(tab)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            pagerScrollJob?.cancel()
+            pagerScrollJob = scope.launch {
+                isProgrammaticTriJump = true
+                try {
+                    // Wait one frame so the scrub collector finishes canceling before animating
+                    androidx.compose.runtime.withFrameNanos { }
+                    pagerState.animateScrollToPage(
+                        page = targetIdx,
+                        pageOffsetFraction = 0f,
+                        animationSpec = spring(
+                            stiffness = 420f,
+                            dampingRatio = 0.86f
+                        )
+                    )
+                } finally {
+                    isProgrammaticTriJump = false
+                }
             }
         }
     }
@@ -312,7 +350,8 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         // never tears down or glitches pager scroll state or touch dispatchers.
         CompositionLocalProvider(
             LocalFloatingBottomClearance provides floatingClearance,
-            com.example.ui.components.LocalRadialAccentPopupState provides radialPopupState
+            com.example.ui.components.LocalRadialAccentPopupState provides radialPopupState,
+            com.example.ui.components.LocalRadialFontPopupState provides radialFontPopupState
         ) {
         Scaffold(
                     containerColor = Color.Transparent,
@@ -366,10 +405,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                 onScrubFraction = { pos ->
                                     scrubTargetPos.floatValue = pos
                                 },
-                                onScrubEnd = { targetIdx ->
-                                    isDockScrubbing = false
-                                    selectTabSnappy(tabs[targetIdx.coerceIn(0, tabs.lastIndex)])
-                                }
+                                onScrubEnd = magneticSnapToTab
                             )
                         }
                     }
@@ -492,6 +528,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onAddServiceToDraft = { viewModel.addServiceToDraft(it, navigateToast = true) },
                                         onAddCustomItem = viewModel::addCustomItemToDraft,
                                         onUpdateItemQty = viewModel::updateDraftItemQuantity,
+                                        onUpdateItemPricing = viewModel::updateDraftItemPricing,
                                         onRemoveItem = viewModel::removeDraftItem,
                                         onClearDraft = viewModel::clearDraft,
                                         onOpenPreview = viewModel::openDraftPreview,
@@ -524,6 +561,13 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                                         onSetLiquidGlassMagnifier = viewModel::setLiquidGlassMagnifier,
                                         splashScreenEnabled = splashScreenEnabled,
                                         onSetSplashScreenEnabled = viewModel::setSplashScreenEnabled,
+                                        activeAppFont = effectiveAppFont,
+                                        onPreviewAppFont = viewModel::setLivePreviewFont,
+                                        onCommitAppFont = viewModel::commitAppFontFamily,
+                                        appFontSizePreset = appFontSizePreset,
+                                        onSetAppFontSizePreset = viewModel::setAppFontSizePreset,
+                                        appFontBold = appFontBold,
+                                        onSetAppFontBold = viewModel::setAppFontBold,
                                         onSaveGithubRepoUrl = viewModel::saveGithubRepoUrl,
                                         onCheckForUpdate = viewModel::checkForGithubUpdate,
                                         onBuildBackupJson = viewModel::buildBackupJson,
@@ -603,10 +647,7 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
                 onScrubFraction = { pos ->
                     scrubTargetPos.floatValue = pos
                 },
-                onScrubEnd = { targetIdx ->
-                    isDockScrubbing = false
-                    selectTabSnappy(tabs[targetIdx.coerceIn(0, tabs.lastIndex)])
-                },
+                onScrubEnd = magneticSnapToTab,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -653,6 +694,12 @@ fun FactorApp(viewModel: MainViewModel = viewModel()) {
         com.example.ui.components.RadialAccentPopupOverlay(
             state = radialPopupState,
             savedAccentColor = savedAccentColor
+        )
+
+        // Unclipped full-screen radial font picker popup rendered above all content and dock
+        com.example.ui.components.RadialFontPopupOverlay(
+            state = radialFontPopupState,
+            savedFont = savedAppFont
         )
     }
 }

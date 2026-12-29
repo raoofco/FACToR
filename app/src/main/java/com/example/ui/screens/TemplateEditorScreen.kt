@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,12 +123,15 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.BuildConfig
 import com.example.data.cloud.CloudAccountUiState
 import com.example.data.model.AppAccentPreset
+import com.example.data.model.AppFontFamily
+import com.example.data.model.AppFontSizePreset
 import com.example.data.model.AppThemeMode
 import com.example.data.model.FontScalePreset
 import com.example.data.model.HeaderStyle
 import com.example.data.model.InvoiceAccentPalette
 import com.example.data.model.InvoiceTemplate
 import com.example.ui.components.RadialAccentOrbAnchor
+import com.example.ui.components.RadialFontOrbAnchor
 import com.example.data.model.PaperSize
 import com.example.data.model.PdfTheme
 import com.example.data.model.RateState
@@ -181,6 +185,13 @@ fun TemplateEditorScreen(
     onSetLiquidGlassMagnifier: (Boolean) -> Unit = {},
     splashScreenEnabled: Boolean = true,
     onSetSplashScreenEnabled: (Boolean) -> Unit = {},
+    activeAppFont: AppFontFamily = AppFontFamily.VAZIRMATN,
+    onPreviewAppFont: (AppFontFamily?) -> Unit = {},
+    onCommitAppFont: (AppFontFamily) -> Unit = {},
+    appFontSizePreset: AppFontSizePreset = AppFontSizePreset.NORMAL,
+    onSetAppFontSizePreset: (AppFontSizePreset) -> Unit = {},
+    appFontBold: Boolean = false,
+    onSetAppFontBold: (Boolean) -> Unit = {},
     onSaveGithubRepoUrl: (String) -> Unit,
     onCheckForUpdate: (String) -> Unit,
     onBuildBackupJson: () -> String,
@@ -311,6 +322,41 @@ fun TemplateEditorScreen(
     val floatingDefaultImgTopInCardPx = with(density) { 20.dp.toPx() }
     val floatingElevationPx = with(density) { 12.dp.toPx() }
     val floatingShape = remember { RoundedCornerShape(14.dp) }
+    val smoothedFloatingProgress = remember { mutableFloatStateOf(0f) }
+
+    // Critically damped sub-pixel progress filter: eliminates 1px integer-offset jitter during very slow scroll
+    LaunchedEffect(listState, floatingTriggerLeadPx) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@snapshotFlow 0f
+            val firstIdx = listState.firstVisibleItemIndex
+            val liveItem = visible.firstOrNull { it.key == "live_preview" }
+            val inH = previewAnchor[5]
+            val inlineOffsetInCard = previewAnchor[6]
+            val travelDist = (inH * 0.65f).coerceAtLeast(190f)
+            when {
+                liveItem != null -> {
+                    val inlineTopNow = liveItem.offset + info.beforeContentPadding + inlineOffsetInCard
+                    ((floatingTriggerLeadPx - inlineTopNow) / travelDist).coerceIn(0f, 1f)
+                }
+                firstIdx >= 1 || visible.first().index >= 1 -> 1f
+                else -> 0f
+            }
+        }.collect { target ->
+            var current = smoothedFloatingProgress.floatValue
+            if (kotlin.math.abs(target - current) < 0.002f) {
+                smoothedFloatingProgress.floatValue = target
+                return@collect
+            }
+            while (kotlin.math.abs(target - current) >= 0.0015f) {
+                withFrameNanos { }
+                current += (target - current) * 0.36f
+                smoothedFloatingProgress.floatValue = current
+            }
+            smoothedFloatingProgress.floatValue = target
+        }
+    }
 
     val isFloatingInteractive by remember {
         derivedStateOf {
@@ -324,13 +370,13 @@ fun TemplateEditorScreen(
             val vpH = info.viewportEndOffset.coerceAtLeast(1).toFloat()
 
             val enterAlpha = when {
-                firstIdx > 2 -> 1f
                 liveItem != null -> {
                     val inlineOffsetInCard = previewAnchor[6]
                     val inlineTopNow = liveItem.offset + info.beforeContentPadding + inlineOffsetInCard
                     val scrolledPast = floatingTriggerLeadPx - inlineTopNow
                     (scrolledPast / floatingCrossfadePx).coerceIn(0f, 1f)
                 }
+                firstIdx >= 1 || visible.first().index >= 1 -> 1f
                 else -> 0f
             }
 
@@ -570,7 +616,10 @@ fun TemplateEditorScreen(
 
                                 val cardCoords = liveCardCoordsRef[0]
                                 if (cardCoords != null && cardCoords.isAttached && coords.isAttached) {
-                                    previewAnchor[6] = cardCoords.localPositionOf(coords, Offset.Zero).y
+                                    val measuredY = cardCoords.localPositionOf(coords, Offset.Zero).y
+                                    if (previewAnchor[6] <= 1f || kotlin.math.abs(measuredY - previewAnchor[6]) > 2.5f) {
+                                        previewAnchor[6] = measuredY
+                                    }
                                 }
 
                                 if (kotlin.math.abs(newW - prevW) > 1f || kotlin.math.abs(newH - prevH) > 1f) {
@@ -1137,6 +1186,93 @@ fun TemplateEditorScreen(
                     onSetSplashScreenEnabled(v)
                 }
                 HorizontalDivider(color = p.border)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // App-wide Font Settings (independent from exported PDF invoice font)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "فونت کل برنامه",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    RadialFontOrbAnchor(
+                        activeFont = activeAppFont,
+                        onPreviewFont = onPreviewAppFont,
+                        onCommitFont = onCommitAppFont,
+                        modifier = Modifier.size(72.dp)
+                    )
+                    Text(
+                        text = "انتخاب فونت",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = p.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "فونت فعال: ${activeAppFont.label} (انگشت را از دایره بکشید)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textTertiary
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TemplateSwitchRow("ضخامت Bold فونت برنامه", appFontBold) { v ->
+                    onSetAppFontBold(v)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "اندازه فونت برنامه",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.textPrimary,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(p.wellRadius))
+                        .background(p.well, RoundedCornerShape(p.wellRadius))
+                        .border(1.dp, p.border, RoundedCornerShape(p.wellRadius))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppFontSizePreset.entries.forEach { preset ->
+                        val isSelected = preset == appFontSizePreset
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape((p.wellRadius - 2.dp).coerceAtLeast(6.dp)))
+                                .background(
+                                    if (isSelected) p.primary else Color.Transparent,
+                                    RoundedCornerShape((p.wellRadius - 2.dp).coerceAtLeast(6.dp))
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetAppFontSizePreset(preset)
+                                }
+                                .testTag("app_font_size_${preset.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (isSelected) p.onPrimary else p.textSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = p.border)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // 1) First: Select Bottom Bar Model (خطی | مثلثی | لبخند)
@@ -1671,15 +1807,9 @@ fun TemplateEditorScreen(
                     }
 
                     val scrolledPast = floatingTriggerLeadPx - inlineTopNow
-                    val travelDist = (inH * 0.65f).coerceAtLeast(190f)
-                    val rawProgress = when {
-                        firstIdx > 2 -> 1f
-                        liveItem != null -> (scrolledPast / travelDist).coerceIn(0f, 1f)
-                        else -> 0f
-                    }
                     val enterAlpha = when {
-                        firstIdx > 2 -> 1f
                         liveItem != null -> (scrolledPast / floatingCrossfadePx).coerceIn(0f, 1f)
+                        firstIdx >= 1 || visible.first().index >= 1 -> 1f
                         else -> 0f
                     }
 
@@ -1695,7 +1825,8 @@ fun TemplateEditorScreen(
                     }
 
                     val combinedAlpha = (enterAlpha * exitAlpha).coerceIn(0f, 1f)
-                    // Monotonic smoothstep with zero initial/final derivative eliminates lift-off jitter
+                    // Use frame-damped sub-pixel progress to eliminate slow-scroll vertical jitter
+                    val rawProgress = smoothedFloatingProgress.floatValue.coerceIn(0f, 1f)
                     val smooth = rawProgress * rawProgress * (3f - 2f * rawProgress)
 
                     val startScale = if (inW > 1f) {
@@ -1767,7 +1898,10 @@ fun TemplateEditorScreen(
                         .onGloballyPositioned { imgCoords ->
                             val cardCoords = floatingCardCoordsRef[0]
                             if (cardCoords != null && cardCoords.isAttached && imgCoords.isAttached) {
-                                previewAnchor[7] = cardCoords.localPositionOf(imgCoords, Offset.Zero).y
+                                val measuredY = cardCoords.localPositionOf(imgCoords, Offset.Zero).y
+                                if (previewAnchor[7] <= 1f || kotlin.math.abs(measuredY - previewAnchor[7]) > 2.5f) {
+                                    previewAnchor[7] = measuredY
+                                }
                             }
                         }
                 ) {

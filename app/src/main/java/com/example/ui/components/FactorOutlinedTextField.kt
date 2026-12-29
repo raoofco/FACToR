@@ -194,17 +194,21 @@ fun FactorOutlinedTextField(
     )
     val measuredLabel: @Composable (() -> Unit)? = if (label != null) {
         {
-            Box(modifier = Modifier.padding(start = floatingInsetStart)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        labelCoords = coords
-                        val updated = computeLocalLabelRect(containerCoords, coords)
-                        if (rectsDifferSignificantly(measuredLabelRect, updated)) {
-                            measuredLabelRect = updated
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                Box(modifier = Modifier.padding(start = floatingInsetStart)) {
+                    Box(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            labelCoords = coords
+                            val updated = computeLocalLabelRect(containerCoords, coords)
+                            if (rectsDifferSignificantly(measuredLabelRect, updated)) {
+                                measuredLabelRect = updated
+                            }
                         }
+                    ) {
+                        label()
                     }
-                ) {
-                    label()
                 }
             }
         }
@@ -335,77 +339,64 @@ fun FactorOutlinedTextField(
                     drawContent()
                 }
         ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = topPadding)
-                    .defaultMinSize(minHeight = if (compact) 40.dp else 44.dp),
-                enabled = enabled,
-                readOnly = readOnly,
-                textStyle = mergedTextStyle,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                singleLine = singleLine,
-                maxLines = maxLines,
-                minLines = minLines,
-                visualTransformation = visualTransformation,
-                interactionSource = actualInteraction,
-                cursorBrush = SolidColor(if (isError) p.danger else p.primary),
-                decorationBox = { innerTextField ->
-                    val directedInnerField: @Composable () -> Unit = if (forceLtr) {
-                        {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                innerTextField()
+            val fieldDirection = if (forceLtr) LayoutDirection.Ltr else LocalLayoutDirection.current
+            CompositionLocalProvider(LocalLayoutDirection provides fieldDirection) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = topPadding)
+                        .defaultMinSize(minHeight = if (compact) 40.dp else 44.dp),
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    textStyle = mergedTextStyle,
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    singleLine = singleLine,
+                    maxLines = maxLines,
+                    minLines = minLines,
+                    visualTransformation = visualTransformation,
+                    interactionSource = actualInteraction,
+                    cursorBrush = SolidColor(if (isError) p.danger else p.primary),
+                    decorationBox = { innerTextField ->
+                        OutlinedTextFieldDefaults.DecorationBox(
+                            value = value,
+                            visualTransformation = visualTransformation,
+                            innerTextField = innerTextField,
+                            placeholder = placeholder,
+                            label = measuredLabel,
+                            leadingIcon = leadingIcon,
+                            trailingIcon = trailingIcon,
+                            prefix = prefix,
+                            suffix = suffix,
+                            supportingText = null,
+                            singleLine = singleLine,
+                            enabled = enabled,
+                            isError = isError,
+                            interactionSource = actualInteraction,
+                            colors = baseColors,
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = if (compact) 6.dp else 9.dp,
+                                bottom = if (compact) 6.dp else 8.dp
+                            ),
+                            container = {
+                                OutlinedTextFieldDefaults.Container(
+                                    enabled = enabled,
+                                    isError = isError,
+                                    interactionSource = actualInteraction,
+                                    colors = baseColors,
+                                    shape = actualShape,
+                                    focusedBorderThickness = 0.dp,
+                                    unfocusedBorderThickness = 0.dp
+                                )
                             }
-                        }
-                    } else innerTextField
-                    val directedPlaceholder: (@Composable () -> Unit)? = if (forceLtr && placeholder != null) {
-                        {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    placeholder()
-                                }
-                            }
-                        }
-                    } else placeholder
-                    OutlinedTextFieldDefaults.DecorationBox(
-                        value = value,
-                        visualTransformation = visualTransformation,
-                        innerTextField = directedInnerField,
-                        placeholder = directedPlaceholder,
-                        label = measuredLabel,
-                        leadingIcon = leadingIcon,
-                        trailingIcon = trailingIcon,
-                        prefix = prefix,
-                        suffix = suffix,
-                        supportingText = null,
-                        singleLine = singleLine,
-                        enabled = enabled,
-                        isError = isError,
-                        interactionSource = actualInteraction,
-                        colors = baseColors,
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = if (compact) 6.dp else 9.dp,
-                            bottom = if (compact) 6.dp else 8.dp
-                        ),
-                        container = {
-                            OutlinedTextFieldDefaults.Container(
-                                enabled = enabled,
-                                isError = isError,
-                                interactionSource = actualInteraction,
-                                colors = baseColors,
-                                shape = actualShape,
-                                focusedBorderThickness = 0.dp,
-                                unfocusedBorderThickness = 0.dp
-                            )
-                        }
-                    )
-                }
-            )
+                        )
+                    }
+                )
+            }
         }
 
         if (supportingText != null) {
